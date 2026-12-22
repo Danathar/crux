@@ -93,9 +93,9 @@ against the real backend.
 |---|---|---|
 | Session survives `kill -9` of the supervisor | yes | no: the PTY master dies with it |
 | Restarted supervisor can reach that session | **no** | no |
-| Cursor-position query (`ESC[6n`) is answered | yes | yes: the write-pty effect writes replies to the PTY |
+| Cursor-position query (`ESC[6n`) is answered | yes | yes: the write-pty callback queues replies and `replyLoop` writes them to the PTY |
 | Wrapped lines are captured as one line | yes (`-J`) | yes: `WithFormatterUnwrap` |
-| 2000 rows of scrollback retained | yes | yes: 50000-line retention (byte cap lifted), capture selects history like tmux's `-S -5000` |
+| 2000 rows of scrollback retained | yes | yes: 50000-line retention (64 MiB byte cap); Capture returns the whole retained history where tmux's `-S -5000` keeps the newest 5000 rows |
 
 The restart gap is the one that matters before any switch:
 
