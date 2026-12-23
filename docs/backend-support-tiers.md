@@ -101,7 +101,11 @@ same way. It is monitor-only — it never pauses the agent — and off by defaul
 (`repeat_failure.enabled`). Crux needs a way to see each backend's commands,
 so support is per backend: the routes live in `agent/repeat_failure_*.go`
 (the neutral BASH_ENV route in `repeat_failure_bash_env.go`, with the
-per-backend readers beside it).
+per-backend readers beside it). The BASH_ENV routes record only under bash 4
+or newer: on older bash (such as macOS `/bin/bash` 3.2) the script skips
+its EXIT trap, because there any EXIT trap turns a `set -e` expansion-error
+exit from 1 into 0 (hivecommons/crux#349), so those hosts produce no records and the
+not-receiving-data safeguard reports it.
 
 A backend is **covered** only when a committed, re-runnable harness made its
 real CLI produce a correct command record, and the evidence includes the
