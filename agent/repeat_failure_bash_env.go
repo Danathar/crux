@@ -20,6 +20,11 @@ import (
 // appends a RepeatFailureRecord for the command (`$?` and
 // `$BASH_EXECUTION_STRING`) to the agent's raw record file.
 //
+// The trap is armed only on bash 4 or later (issue #349): bash 3.2, macOS's
+// /bin/bash, exits 0 instead of 1 when a `set -e` expansion error ends a
+// shell that has any EXIT trap, so arming it there would turn failures into
+// successes. Commands run by bash 3.2 are not recorded.
+//
 // Only the agent's own command is recorded (C8): the trap is installed only
 // when BASH_EXECUTION_STRING is non-empty (so scripts are skipped) and the
 // marker variable is unset or holds the current shell's PID. The first `-c`
@@ -69,6 +74,10 @@ const (
 	// repeatFailureBashEnvMinCommand is the smallest command budget the
 	// script is given, whatever the agent and backend names cost.
 	repeatFailureBashEnvMinCommand = 256
+	// repeatFailureMinBashMajor is the oldest bash major version the script
+	// arms its EXIT trap on: bash 3.2 turns a `set -e` expansion-error exit
+	// into 0 under any EXIT trap (issue #349).
+	repeatFailureMinBashMajor = 4
 )
 
 // repeatFailureNeutralBackends run each shell command in a fresh
@@ -220,7 +229,14 @@ func renderRepeatFailureBashEnv(agentName, backend, route, recordPath, chain str
 	var b strings.Builder
 	b.WriteString(repeatFailureBashEnvHeader + "\n")
 	b.WriteString("# Written by Hive at agent launch and removed when the check is off; do not edit.\n")
-	b.WriteString(`if [[ -n ${BASH_EXECUTION_STRING-} && ( -z ${` + repeatFailureMarkerEnv + `-} || ${` + repeatFailureMarkerEnv + `-} == "$$" ) ]]; then` + "\n")
+	// Bash 3.2 (macOS /bin/bash) loses the exit status of a `set -e`
+	// expansion error under any EXIT trap (issue #349): report_error() exits
+	// before $? is set, and run_exit_trap() returns the stale $?, so a
+	// failing `set -eu; echo "${UNSET}"` would exit 0. No trap body can
+	// recover the lost status, so on bash < 4 the trap is not armed at all
+	// (C-AC14 over recording): those shells record nothing, while a chained
+	// BASH_ENV below still runs.
+	b.WriteString(`if [[ ${BASH_VERSINFO[0]-0} -ge ` + strconv.Itoa(repeatFailureMinBashMajor) + ` && -n ${BASH_EXECUTION_STRING-} && ( -z ${` + repeatFailureMarkerEnv + `-} || ${` + repeatFailureMarkerEnv + `-} == "$$" ) ]]; then` + "\n")
 	b.WriteString("export " + repeatFailureMarkerEnv + "=$$\n")
 	b.WriteString("trap -- " + shellQuote(body) + " EXIT\n")
 	b.WriteString("fi\n")
