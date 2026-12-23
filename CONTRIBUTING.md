@@ -26,7 +26,8 @@ here. (Until 2026-12-14 this repository was a published copy of Hive's
    file-size ratchet in `.github/go-file-size-ratchet.txt` (split a file
    rather than raising its entry), the mechanism genericity gates in
    `.github/scripts/check-neutral-vocabulary.sh` and
-   `.github/scripts/check-mechanism-deps.sh` (see "The mechanism contract"
+   `.github/scripts/check-mechanism-deps.sh`, the mechanism API ratchet in
+   `.github/scripts/check-mechanism-api.sh` (see "The mechanism contract"
    below), shellcheck over the bash gate scripts (`.github/scripts/*.sh`
    and `scripts/smoke.sh`; `make lint-scripts` runs it locally) and a
    `crux serve` smoke. The `go test` run also carries the README
@@ -67,10 +68,26 @@ is added to an existing exported interface — ship new capabilities as a
 separate optional interface callers type-assert. A deprecated symbol keeps
 its `// Deprecated:` comment (naming its replacement) for at least two
 minor releases and 90 days, whichever is longer, and is removed only in a
-major release with every removal listed in the release notes. This part of
-the contract is enforced in review, not by CI.
+major release with every removal listed in the release notes.
+
+The compatibility half of this contract is CI-enforced (crux#251):
+`.github/scripts/check-mechanism-api.sh` renders the exported surface of
+`effectledger`, `audit`, `gate` and `sandbox/profile.go` with `go doc`,
+compares it with the last tagged release, and fails the pull request when
+a released line is removed or changed, or when an addition is not recorded
+under "Unreleased" in `runbooks/API-CHANGELOG.md`. A breaking change
+before a major release additionally needs a maintainer decision on an
+issue. What v1.0 requires of these packages is defined in
+`runbooks/ROADMAP.md` ("The stability bar"). The deprecation window and the rule against adding a method to an existing
+exported interface remain review-enforced: the gate sees such a method as
+an ordinary addition.
 
 ## Releases
+
+Before tagging, rename the "Unreleased" section of
+`runbooks/API-CHANGELOG.md` to the coming tag and start a fresh, empty
+"Unreleased" section; the release notes embed that file, so the mechanism
+API record ships with the release.
 
 A release is the consumer vehicle for the install paths the README front
 door serves — Homebrew, `go install`, the container image and the release
@@ -98,7 +115,7 @@ taken by Hive: option A, a release is a consumer checkpoint). The policy:
 
 To cut one: push a signed `vX.Y.Z` tag on `main`. `release.yml` builds the
 archives, the cosign-signed checksums and the `ghcr.io/hivecommons/crux`
-image, with release notes generated from the commits. Then bump
+image, with release notes that carry the mechanism API record. Then bump
 `Formula/crux.rb` in hivecommons/homebrew-hive, and — when Hive wants to
 consume a specific tag instead of `main` — open a PR in Hive that runs
 `go get github.com/hivecommons/crux@vX.Y.Z && go mod tidy` in `src/`.
