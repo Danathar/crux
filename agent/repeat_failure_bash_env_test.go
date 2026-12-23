@@ -147,7 +147,7 @@ func TestRepeatFailureBashEnv_ParsesOnBash32(t *testing.T) {
 // sourced outside that test so it still runs on bash 3.2.
 func TestRepeatFailureBashEnv_ArmsOnlyOnBash4(t *testing.T) {
 	script := string(renderRepeatFailureBashEnv("scanner", "claude", RepeatFailureRouteBashEnv, "/r/records.jsonl", "/etc/user_env.sh"))
-	guard := "if [[ ${BASH_VERSINFO[0]-0} -ge 4 && "
+	guard := "if [[ ${BASH_VERSINFO[0]-0} -ge " + strconv.Itoa(repeatFailureMinBashMajor) + " && "
 	gi, ti, fi, ci := strings.Index(script, guard), strings.Index(script, "\ntrap -- "), strings.Index(script, "\nfi\n"), strings.Index(script, ". '/etc/user_env.sh'")
 	if gi < 0 || ti < 0 || fi < 0 || ci < 0 {
 		t.Fatalf("script lacks the bash-version guard, trap, fi or chain:\n%s", script)
@@ -382,7 +382,7 @@ func TestRepeatFailureChainedBashEnv(t *testing.T) {
 // TestRepeatFailureBashEnv_Overhead is C-AC15: the median time the route
 // adds to 200 `true` commands stays under 5 ms.
 func TestRepeatFailureBashEnv_Overhead(t *testing.T) {
-	requireBash(t)
+	requireRecordingBash(t)
 	if testing.Short() {
 		t.Skip("benchmark-style test")
 	}
