@@ -38,10 +38,11 @@ import (
 // marker. The trap body runs in a subshell with its own options and stderr
 // sent to /dev/null, and ends in `|| :`, so a missing or unwritable record
 // file means no record and nothing else; the command's exit status is
-// untouched because bash keeps the original status unless an EXIT trap calls
-// exit itself. A command that sets its own EXIT trap replaces Hive's and is
-// not recorded (accepted; the not-receiving-data safeguard catches systematic
-// loss).
+// untouched because bash 4 and later, the only versions the trap is armed
+// on, keep the original status unless an EXIT trap calls exit itself
+// (bash 3.2 does not; issue #349). A command that sets its own EXIT trap
+// replaces Hive's and is not recorded (accepted; the not-receiving-data
+// safeguard catches systematic loss).
 //
 // An existing BASH_ENV in Hive's environment is chained, not overwritten: its
 // path is baked into the script, which sources it after installing the trap.
@@ -182,13 +183,15 @@ func renderRepeatFailureBashEnv(agentName, backend, route, recordPath, chain str
 	// The write follows the record-file protocol: a shared flock while
 	// writing, and only to the file still at the record path.
 	//
-	// Every construct must parse on bash 3.2 (issue #337): macOS's /bin/bash
-	// is Apple's last GPLv2 3.2.57, and because the whole hook runs under
-	// `2>/dev/null || :`, a construct it cannot parse kills the script
-	// mid-way and the route silently records nothing. So the timestamp comes
-	// from date (printf's %(fmt)T format needs bash 4.2) and the record
-	// write uses the fixed fd 9 ({var} fd allocation needs bash 4.1); the
-	// fd is safe to clobber because the body is a subshell.
+	// The body no longer needs to parse on bash 3.2, the constraint issue
+	// #337 added: the trap is armed only on bash 4 or later (issue #349,
+	// which undid #337's bash-3.2 recording), and where it is not armed the
+	// quoted body is never parsed as code; only the guard around it is.
+	// The constructs still stay within bash 4.0, the oldest version that
+	// arms the trap: the timestamp comes from date (printf's %(fmt)T
+	// format needs bash 4.2) and the record write uses the fixed fd 9
+	// ({var} fd allocation needs bash 4.1); the fd is safe to clobber
+	// because the body is a subshell.
 	body := strings.Join([]string{
 		`( r=$?`,
 		`set +euxEo pipefail`,

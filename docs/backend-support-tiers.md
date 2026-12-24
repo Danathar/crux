@@ -104,8 +104,11 @@ so support is per backend: the routes live in `agent/repeat_failure_*.go`
 per-backend readers beside it). The BASH_ENV routes record only under bash 4
 or newer: on older bash (such as macOS `/bin/bash` 3.2) the script skips
 its EXIT trap, because there any EXIT trap turns a `set -e` expansion-error
-exit from 1 into 0 (hivecommons/crux#349), so those hosts produce no records and the
-not-receiving-data safeguard reports it.
+exit from 1 into 0 (hivecommons/crux#349). Those hosts produce no records, and
+nothing reports it: the not-receiving-data safeguard watches only a covered
+backend's shell-activity signal, and no BASH_ENV-route backend is covered,
+so their rows say the check is not available for that backend rather than
+not receiving data.
 
 A backend is **covered** only when a committed, re-runnable harness made its
 real CLI produce a correct command record, and the evidence includes the
