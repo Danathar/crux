@@ -135,6 +135,7 @@ counts every one by `reason`.
 | `review_thread_retry` | The review-thread gate's own GitHub lookup failed transiently (rate limit or outage); a retryable 503, not a policy refusal | Retry after `Retry-After`; the draft was still handed on, marked transient, in case the retry never lands |
 | `write_surface_enforce` | `write_surface.enforce` holds this agent's writes | Change the setting only if the hold is not intended |
 | `issue_listing` | `read_surface.block_issue_listing` refuses enumerating open issues | Give the agent its work list in the kick |
+| `pr_listing` | `read_surface.block_pr_listing` refuses enumerating open pull requests for this lane; if the setting could not be evaluated, the listing is refused too | Give the agent its work list in the kick. One pull request by number (`gh pr view <n>`), closed pull requests over REST, a lookup by head ref and `gh search prs` with key terms still work |
 | `linear_policy` | The Linear rules refused the request | Read the refusal text |
 | `graphql_mutation` | A GraphQL mutation the mode does not allow | The agent uses the route in the message, or check its mode |
 | `graphql_denied` | A GraphQL request that is ambiguous or not allowed | Send one unambiguous document, or use REST |
