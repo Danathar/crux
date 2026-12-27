@@ -1035,21 +1035,6 @@ func NewManagerWithOptions(agents map[string]config.AgentConfig, logger *slog.Lo
 	return m
 }
 
-// ResolveAgent returns the YAML key (name) for a given name or ID.
-// If the input matches neither, it returns the input unchanged (callers
-// will get a "not found" error from the specific method).
-func (m *Manager) ResolveAgent(nameOrID string) string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if _, ok := m.agents[nameOrID]; ok {
-		return nameOrID
-	}
-	if name, ok := m.idToName[nameOrID]; ok {
-		return name
-	}
-	return nameOrID
-}
-
 func (m *Manager) Start(ctx context.Context, name string) error {
 	// PHASE 1 — brief critical section: map lookup, BYO-agent spec application,
 	// the pure in-memory decisions (running/sandbox), and claiming the per-agent

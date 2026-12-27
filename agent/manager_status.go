@@ -151,6 +151,21 @@ func (m *Manager) GetStatus(name string) (*crux.Process, error) {
 	return &snap, nil
 }
 
+// ResolveAgent returns the YAML key (name) for a given name or ID.
+// If the input matches neither, it returns the input unchanged (callers
+// will get a "not found" error from the specific method).
+func (m *Manager) ResolveAgent(nameOrID string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if _, ok := m.agents[nameOrID]; ok {
+		return nameOrID
+	}
+	if name, ok := m.idToName[nameOrID]; ok {
+		return name
+	}
+	return nameOrID
+}
+
 // CountAgentsWithModel returns how many agents have an effective method
 // (backend) or model assigned, resolving overrides ahead of config exactly as
 // the launcher does. Reported to the hub so it can tell whether this hive has
