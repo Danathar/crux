@@ -493,7 +493,13 @@ type AgentProcess struct {
 	// turn_loss.go.
 	TurnLoss        TurnLoss
 	actionNudgeSent bool // no-action watchdog: at most one action nudge per kick
-	ActionNudges    int  // total prose-only-response action nudges sent (surfaced to the dashboard)
+	// lastWatchdogNudge is the text the post-kick watchdog last typed into
+	// the pane since the most recent kick ("continue" or the action nudge).
+	// Trajectory review reads it next to LastKickMessage, so work the nudge
+	// asked for is not judged against the kick alone (#27106). A new kick
+	// clears it.
+	lastWatchdogNudge string
+	ActionNudges      int // total prose-only-response action nudges sent (surfaced to the dashboard)
 	// KickOutcome is how the most recent kicked turn ENDED (#7421): a
 	// clarifying question, a policy stand-down, an explicit nothing-produced
 	// report, or plain "ended". Settled(LastKick) is false while the current
@@ -1027,21 +1033,6 @@ func NewManagerWithOptions(agents map[string]config.AgentConfig, logger *slog.Lo
 	m.noteAgentCountLocked()
 
 	return m
-}
-
-// ResolveAgent returns the YAML key (name) for a given name or ID.
-// If the input matches neither, it returns the input unchanged (callers
-// will get a "not found" error from the specific method).
-func (m *Manager) ResolveAgent(nameOrID string) string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if _, ok := m.agents[nameOrID]; ok {
-		return nameOrID
-	}
-	if name, ok := m.idToName[nameOrID]; ok {
-		return name
-	}
-	return nameOrID
 }
 
 func (m *Manager) Start(ctx context.Context, name string) error {

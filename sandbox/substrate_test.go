@@ -64,6 +64,9 @@ type fakeSubstrate struct {
 	resumeErrFor map[string]error
 	// onRun and onPull run inside Run and Pull, for checks mid-kick.
 	onRun, onPull func()
+	// deleteTemplateErr fails DeleteActorTemplate, standing in for a
+	// control plane that cannot delete the per-kick template.
+	deleteTemplateErr error
 }
 
 func (f *fakeSubstrate) note(c string, ctx context.Context) {
@@ -93,7 +96,7 @@ func (f *fakeSubstrate) DeleteActorTemplate(ctx context.Context, ref *substratea
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deletedTemplates = append(f.deletedTemplates, ref.GetName())
-	return nil
+	return f.deleteTemplateErr
 }
 
 func (f *fakeSubstrate) CreateActor(ctx context.Context, a *substrateapi.Actor) (*substrateapi.Actor, error) {
@@ -812,6 +815,40 @@ func TestSubstrateSnapshotOnIdleDeleteErrorDoesNotFailRun(t *testing.T) {
 	}
 	if len(fake.deleted) != 1 {
 		t.Errorf("deleted = %v, want one attempted delete", fake.deleted)
+	}
+}
+
+func TestSubstrateCleanupErrorsAreLogged(t *testing.T) {
+	tests := []struct {
+		name     string
+		fake     *fakeSubstrate
+		snapshot bool
+		want     []string
+	}{
+		{"suspend", &fakeSubstrate{suspendErr: errors.New("no snapshot store")}, true,
+			[]string{"suspending actor failed", `error="no snapshot store"`}},
+		{"delete actor", &fakeSubstrate{deleteErr: errors.New("actor busy")}, false,
+			[]string{"deleting actor after kick", `error="actor busy"`}},
+		{"delete template", &fakeSubstrate{deleteTemplateErr: errors.New("template busy")}, false,
+			[]string{"deleting actor after kick", `error="template busy"`}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newTestSubstrate(tc.fake)
+			l.Options.SnapshotOnIdle = tc.snapshot
+			var logs bytes.Buffer
+			l.Options.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			spec := substrateTestSpec()
+			if _, err := l.Run(context.Background(), spec); err != nil {
+				t.Fatalf("Run: %v (a failed cleanup must not fail the kick)", err)
+			}
+			want := append(tc.want, "level=WARN", "agent="+spec.Name, "actor="+substrateActorName(spec.Name, l.now()))
+			for _, w := range want {
+				if !strings.Contains(logs.String(), w) {
+					t.Errorf("log = %q, want %q", logs.String(), w)
+				}
+			}
+		})
 	}
 }
 
