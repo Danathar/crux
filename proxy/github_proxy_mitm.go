@@ -76,6 +76,20 @@ func (p *GitHubProxy) proxyHTTPHostFor(client net.Conn, upstream net.Conn, host,
 			return
 		}
 
+		// #413: normalise a GitHub Enterprise request into the github.com
+		// spelling every gate below reads (/api/v3/... → /...,
+		// /api/graphql → /graphql), once, before any gate sees the path —
+		// the mode table, GraphQL detection and repo extraction all judge
+		// the same path instead of each pattern picking its own prefix. The
+		// client's spelling is restored before the request is forwarded, so
+		// upstream receives exactly what the agent sent.
+		origPath, origRawPath := req.URL.Path, req.URL.RawPath
+		gatePath := gatePathForHost(host, req.URL.Path)
+		if gatePath != origPath {
+			req.URL.Path = gatePath
+			req.URL.RawPath = ""
+		}
+
 		blocked := false
 		closeAfterBlock := false
 		blockReason := ""
@@ -550,6 +564,10 @@ func (p *GitHubProxy) proxyHTTPHostFor(client net.Conn, upstream net.Conn, host,
 			reqSpan.finish(tunnelOutcomeClientError, "")
 			return
 		}
+		// #413: every gate has read the path by now; hand the forward the
+		// client's original spelling so upstream sees exactly what was sent.
+		req.URL.Path, req.URL.RawPath = origPath, origRawPath
+
 		// Git smart HTTP uses chunked streaming that http.ReadResponse
 		// can't handle reliably. After the ACMM check passes, forward
 		// the request and switch to raw bidirectional streaming.
@@ -633,10 +651,13 @@ func (p *GitHubProxy) proxyHTTPHostFor(client net.Conn, upstream net.Conn, host,
 		// Observe (never alter) the body of an untrusted issue/pull/comment
 		// read so the host can taint the consuming session (#24004). The
 		// wrapper relays every byte unchanged and hands the host a bounded
-		// prefix once the body has been read.
+		// prefix once the body has been read. The route is judged, and the
+		// observer told, the gate spelling: the restore above has already
+		// handed the forward the client's /api/v3 spelling, which these
+		// patterns do not match (#413).
 		if p.responseBodyTaint != nil && agentName != internalCallerName &&
-			resp.StatusCode == http.StatusOK && isUntrustedBodyRESTRead(req.Method, req.URL.Path) {
-			resp.Body = responseBodyTaintRead(resp.Body, agentName, req.URL.Path, resp.Header.Get("Content-Encoding"), p.responseBodyTaint)
+			resp.StatusCode == http.StatusOK && isUntrustedBodyRESTRead(req.Method, gatePath) {
+			resp.Body = responseBodyTaintRead(resp.Body, agentName, gatePath, resp.Header.Get("Content-Encoding"), p.responseBodyTaint)
 		}
 
 		if filterAgentHeaders {
