@@ -26,6 +26,7 @@ TestControlSocket github.com/hivecommons/crux/agent/sessionbackend # libghostty 
 TestCopyAdmissionPolicyCEL github.com/hivecommons/crux/kubejob # deploy/k8s/sandbox-job-copy-admission.yaml is a hive-tree file, absent from a standalone crux checkout (#232 class)
 TestEnsureClaudeRemoteControlDefault_ReplacesForeignOwnedSettings github.com/hivecommons/crux/agent # fixture chown to a foreign uid requires root; CI runs unprivileged (owner check covered by TestUntrustedSharedClaudeSettingsReason)
 TestFixEntrySkipsEntriesOwnedByOtherUsers github.com/hivecommons/crux/agent # skip arm is unreachable when the runner user IS DevUID (the CI runner's uid); the arm runs on any other uid
+TestJobAdmissionPolicyCEL github.com/hivecommons/crux/kubejob # deploy/k8s/sandbox-job-admission.yaml is a hive-tree file, absent from a standalone crux checkout (#232 class)
 TestLibghosttyParity github.com/hivecommons/crux/agent/sessionbackend # skips without -tags libghostty; the libghostty CI job runs it with the tag
 TestLibghosttySelection github.com/hivecommons/crux/agent/sessionbackend # skips without -tags libghostty; the libghostty CI job runs the shared conformance suite with the tag
 TestManagerCrashOnLibghostty github.com/hivecommons/crux/agent # needs a crux-tmux built with -tags libghostty on PATH; the libghostty CI job provides one and runs it
