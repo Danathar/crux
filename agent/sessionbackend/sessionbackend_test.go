@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -283,14 +284,20 @@ func TestTmuxSendWithoutWritableTempDir(t *testing.T) {
 // tmux reaps a pane's process and closes its PTY without reading the rest,
 // so output still queued at exit was lost (hivecommons/hive#27382). Stopping
 // the server while the command writes more than one PTY read and exits makes
-// that ordering certain.
+// that ordering certain on Linux. macOS queues less than one read.
 func TestTmuxFinalOutputSurvivesSlowServer(t *testing.T) {
 	b := NewTmux()
+	rows := 200
+	if runtime.GOOS == "darwin" {
+		// macOS blocks a write once about 1.2 KB is unread in the PTY, so
+		// more rows would never finish while the server is stopped.
+		rows = 20
+	}
 	dir := t.TempDir()
 	start, done := filepath.Join(dir, "start"), filepath.Join(dir, "done")
 	s, err := b.Spawn(SpawnOptions{ID: "slow-server", Env: []string{"START=" + start, "DONE=" + done},
 		Argv: []string{"sh", "-c", "while [ ! -e \"$START\" ]; do sleep 0.01; done; " +
-			"i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"row-$i " + strings.Repeat("x", 40) + "\"; done; " +
+			"i=0; while [ $i -lt " + strconv.Itoa(rows) + " ]; do i=$((i+1)); echo \"row-$i " + strings.Repeat("x", 40) + "\"; done; " +
 			"echo final-out; echo $$ > \"$DONE\"; exit 3"}})
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
