@@ -338,12 +338,8 @@ func conformLargeInput(t *testing.T, b Backend) {
 	}
 }
 
-// Exited must not be reported before the output that preceded it. tmux
-// (3.4) can drop that output altogether, so only libghostty is held to it.
+// Exited must not be reported before the output that preceded it.
 func conformLastOutput(t *testing.T, b Backend) {
-	if b.Kind() == KindTmux {
-		t.Skip("tmux can drop the output of a pane that just died")
-	}
 	for range 10 {
 		s, err := b.Spawn(SpawnOptions{ID: "last-output", Argv: []string{"sh", "-c", "seq 1 3000; echo THE-END"}})
 		if err != nil {

@@ -57,6 +57,29 @@ type tmuxSession struct {
 	lastAt  time.Time
 }
 
+// drainOnExit is the sh script every pane runs its argv under. tmux closes
+// a pane's PTY as soon as it reaps the pane's process, without reading what
+// is still queued there, so a command run as that process loses its last
+// output whenever the server is slow to read it (hivecommons/hive#27382).
+// The script outlives the command until the terminal answers a status query
+// (DSR 5): tmux parses the PTY in order, so the answer means everything
+// written before the query is on the screen. The wait is capped at 2s of
+// silence (stty time 20). Interrupts reach the command, not the script,
+// and the command's exit status is passed on.
+const drainOnExit = `trap : INT QUIT
+(exec "$@")
+st=$?
+trap '' INT QUIT TTIN TTOU
+exec 2>/dev/null
+if old=$(stty -g) && stty -icanon -echo min 0 time 20; then
+  printf '\033[5n'
+  while r=$(dd bs=256 count=1) && [ -n "$r" ]; do
+    case $r in *"[0n"*) break ;; esac
+  done
+  stty "$old"
+fi
+exit "$st"`
+
 // spawnTries bounds how often Spawn runs into an exiting server.
 const spawnTries = 5
 
@@ -90,9 +113,8 @@ func (b *TmuxBackend) Spawn(opts SpawnOptions) (Session, error) {
 	for _, kv := range scrubbedEnv(opts.Env) {
 		args = append(args, "-e", kv)
 	}
-	// Run argv directly (no shell) so Kill/exit semantics match the PTY
-	// backend.
-	args = append(args, "--")
+	// argv is passed as positional parameters, never parsed by the shell.
+	args = append(args, "--", "sh", "-c", drainOnExit, "sh")
 	args = append(args, opts.Argv...)
 	if opts.PipeCommand != "" {
 		// Same command list as new-session, so the pipe is open before the

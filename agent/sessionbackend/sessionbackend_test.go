@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/hivecommons/crux/internal/testutil"
 )
 
 func TestSelectDefaultsToTmux(t *testing.T) {
@@ -271,5 +277,71 @@ func TestTmuxSendWithoutWritableTempDir(t *testing.T) {
 	s := &tmuxSession{backend: NewTmux(), id: "unused"}
 	if err := s.Send("x"); err == nil {
 		t.Fatal("Send without a writable TMPDIR succeeded, want an error")
+	}
+}
+
+// tmux reaps a pane's process and closes its PTY without reading the rest,
+// so output still queued at exit was lost (hivecommons/hive#27382). Stopping
+// the server while the command writes more than one PTY read and exits makes
+// that ordering certain.
+func TestTmuxFinalOutputSurvivesSlowServer(t *testing.T) {
+	b := NewTmux()
+	dir := t.TempDir()
+	start, done := filepath.Join(dir, "start"), filepath.Join(dir, "done")
+	s, err := b.Spawn(SpawnOptions{ID: "slow-server", Env: []string{"START=" + start, "DONE=" + done},
+		Argv: []string{"sh", "-c", "while [ ! -e \"$START\" ]; do sleep 0.01; done; " +
+			"i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"row-$i " + strings.Repeat("x", 40) + "\"; done; " +
+			"echo final-out; echo $$ > \"$DONE\"; exit 3"}})
+	if err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	defer s.Kill()
+	out, err := b.cmd("display-message", "-p", "#{pid}").Output()
+	if err != nil {
+		t.Fatalf("tmux server pid: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil || pid <= 1 {
+		t.Fatalf("tmux server pid = %q, %v", out, err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatalf("stop tmux server: %v", err)
+	}
+	resume := func() { _ = syscall.Kill(pid, syscall.SIGCONT) }
+	defer resume()
+	if err := os.WriteFile(start, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmdPid := testutil.EventuallyValue(t, 10*time.Second, func() (string, bool) {
+		data, _ := os.ReadFile(done)
+		return strings.TrimSpace(string(data)), strings.HasSuffix(string(data), "\n")
+	}, "the command never finished writing")
+	// A command nobody has reaped yet is a zombie: it has exited too.
+	testutil.Eventually(t, 10*time.Second, func() bool {
+		stat, _ := exec.Command("ps", "-o", "stat=", "-p", cmdPid).Output()
+		state := strings.TrimSpace(string(stat))
+		return state == "" || strings.HasPrefix(state, "Z")
+	}, "the command (pid %s) never exited", cmdPid)
+	resume()
+	testutil.Eventually(t, 10*time.Second, s.Exited, "session never exited")
+	if out, err := s.Capture(); err != nil || !strings.Contains(out, "final-out") {
+		t.Fatalf("final output lost at exit: %v; capture ends %q", err, out[max(0, len(out)-200):])
+	}
+	// tmux can report the pane dead just before it records the status, and
+	// it can also lose the pane process's SIGCHLD entirely when that process
+	// exits right after the stopped server is continued: the pane is dead,
+	// its status is never recorded, and no later signal arrives to run the
+	// reaper again (seen with tmux 3.3a on Linux). The pane process is a
+	// zombie by now - the pane only reports dead once its PTY hit EOF - so
+	// deliver one SIGCHLD ourselves, exactly what any later child exit
+	// would do, and the wait below cannot hang on a reap tmux missed.
+	_ = syscall.Kill(pid, syscall.SIGCHLD)
+	status := testutil.EventuallyValue(t, 5*time.Second, func() (string, bool) {
+		out, _ := b.cmd("list-panes", "-t", s.ID(), "-F", "#{pane_dead_status}").Output()
+		status := strings.TrimSpace(string(out))
+		return status, status != ""
+	}, "tmux never recorded the pane's exit status")
+	if status != "3" {
+		t.Fatalf("pane exit status = %q, want the command's 3", status)
 	}
 }
