@@ -124,7 +124,7 @@ counts every one by `reason`.
 
 | Reason | What refused it | Action |
 | --- | --- | --- |
-| `mode_denied` | The agent's mode does not allow the request | Change the mode only if the agent should have it. If a log line says the agent could not be identified, fix UID attribution instead |
+| `mode_denied` | The agent's mode does not allow the request | Change the mode only if the agent should have it. If a log line says the agent could not be identified, [fix UID attribution](#when-the-proxy-cannot-identify-the-agent) instead |
 | `hard_deny` | A route no agent may call directly, such as creating or merging a PR | The agent uses the alternative named in the message |
 | `repo_not_in_config` | The repository is not in the host's configured list | Add it to the config if the agent should work there |
 | `reference_repo` | A write to a reference repository (`project.reference_repos`) beyond what its tier allows; reads always pass | This is the operator's scoping, not an outage: put findings in the authorized repo, or widen the entry's tier if the write is intended |
@@ -138,7 +138,7 @@ counts every one by `reason`.
 | `issue_listing` | `read_surface.block_issue_listing` refuses enumerating open issues | Give the agent its work list in the kick |
 | `pr_listing` | `read_surface.block_pr_listing` refuses enumerating open pull requests for this lane; if the setting could not be evaluated, the listing is refused too | Give the agent its work list in the kick. One pull request by number (`gh pr view <n>`), closed pull requests over REST, a lookup by head ref and `gh search prs` with key terms still work |
 | `linear_policy` | The Linear rules refused the request | Read the refusal text |
-| `graphql_mutation` | A GraphQL mutation the mode does not allow | The agent uses the route in the message, or check its mode |
+| `graphql_mutation` | A GraphQL mutation the mode does not allow | The agent uses the route in the message, or check its mode. If the mode is correct, the proxy may [not be identifying the agent](#when-the-proxy-cannot-identify-the-agent) |
 | `graphql_denied` | A GraphQL request that is ambiguous or not allowed | Send one unambiguous document, or use REST |
 | `issue_shape` | An issue or comment body or title failed the shape check | The agent fixes the text the message names |
 | `canary_egress` | A canary leaked into a write, or the body could not be scanned | Treat a leak as a security incident; for an unreadable or oversized body, send a smaller one |
@@ -183,6 +183,44 @@ Other Info lines name the agent and host behind a refusal:
 | `sandbox read relay: request refused, key released` | The kick is over and its relay key no longer works |
 | `sandbox read relay: listing refused` | `read_surface.block_issue_listing` or `read_surface.block_pr_listing` covers this agent, so give it its work list in the kick; a setting that could not be evaluated also refuses |
 | `sandbox read relay: request outside repository scope` | A scoped Job asked for a private repository outside its scope, or sent GraphQL or a request that names no single repository, such as a search |
+
+#### When the proxy cannot identify the agent
+
+The proxy names an agent by the UID that owns its socket, using
+`/var/run/hive/uid-map.json`. A caller it cannot name is treated as ADVISORY,
+so its writes are refused while its agent mode is correct, and changing the mode
+does not help. REST writes are refused as `mode_denied` and can log
+`proxy: agent could not be identified` with `reason` and `peer_uid` (`-1` when
+no UID was resolved). GraphQL mutations are refused as `graphql_mutation`
+without that line, so look for it on a REST write from the same caller.
+
+| `reason` | Cause | Action |
+| --- | --- | --- |
+| `no_uid_map` | The proxy had no readable map when it started, and logged `proxy: no UID map` then. It does not pick one up later | Make `/var/run/hive/uid-map.json` exist and parse (normally the entrypoint's root phase writes it), then restart the proxy |
+| `shared_uid_mode` | The map gives no agent its own UID and forced egress is off, so every process shares one UID | Run agents under their own UIDs. See `HIVE_PROXY_ADVISORY_OK` below if the platform cannot |
+| `uid_not_in_map` | `peer_uid` belongs to no agent in the map | Check which process runs as `peer_uid`. For an agent added at runtime, look for `agent UID map not saved` (the manager could not write the map) or `proxy: UID map changed but could not be reloaded` (the proxy kept the old one), fix the file they name, then restore the map as described below |
+| `port_not_in_socket_table` | The connection was not in `/proc/net/tcp` or `tcp6`: it had already closed, or the proxy cannot see the caller's sockets | A single occurrence can be a closed connection. If it repeats, check that the agent and the proxy share a network namespace |
+| `no_peer_port` | The connection's peer address had no usable port | Not expected over TCP; report it with the log line |
+
+Fixing the file named by either `uid_not_in_map` warning does not by itself
+restore attribution. The manager saves the map only when it adds an agent, and
+the proxy does not re-read a file whose modification time and size are
+unchanged, as after a permissions fix. Get the map rewritten with the agent in
+it (normally by restarting the hive, so the entrypoint's root phase writes it),
+restart the proxy, then confirm the agent and its UID are listed in
+`/var/run/hive/uid-map.json`.
+
+The agent runtime, which may log to a different place from the proxy, warns
+`UID map unusable`, with `path` and `error`, when a map exists but cannot be
+loaded. It tries `/data/.hive/uid-map.json` first, then
+`/var/run/hive/uid-map.json`; if neither loads, agents share one UID. Repair the
+file named, then restart.
+
+`HIVE_PROXY_ADVISORY_OK=true` makes the proxy, after a restart, take the name
+the caller sends when UID attribution fails on a request sent to the proxy
+explicitly. Iptables-redirected connections (forced egress) carry no such name
+and ignore the variable. Any process that can reach the proxy can then claim to
+be any agent, so use it only where that is accepted, such as local development.
 
 ### Nudge or restart one agent
 
