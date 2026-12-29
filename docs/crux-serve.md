@@ -254,6 +254,12 @@ are derived from `CRUX_SERVER` (`unix://` → `--socket`, host:port →
 `--listen`). `/v1/health` now carries `started_at` and `uptime_seconds`
 next to `hive_callback`.
 
+A server wired with a durable audit sink that reports failed writes
+(`Server.AuditSink` implementing `crux.ErrorAuditSink`; the `crux serve` CLI
+installs no sink) also carries `audit: {failing, consecutive_failures}`. It
+never changes the status: audit recording does not fail an operation. See
+`crux.audit.records` in the [signals runbook](../runbooks/signals.md).
+
 When the socket is gone, whichever way it is supervised:
 
 | Surface | Behaviour |
