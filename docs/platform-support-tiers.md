@@ -120,9 +120,12 @@ yet. The PR that closes one removes it from this list.
 - **Leftover CLI processes are not reaped before a relaunch.** The reaper scans
   `/proc`; on darwin it logs a warning and kills nothing.
 - **The repeated-failure check records nothing under `/bin/bash` 3.2**
-  ([why](backend-support-tiers.md#repeated-failure-check)). No backend on that
-  route is covered yet, so its rows read "not available" on every platform; it
-  would become a silent gap as soon as one is.
+  ([why](backend-support-tiers.md#repeated-failure-check)). `claude` and the
+  four inference backends are covered on that route, so on such a host their
+  rows read as on while nothing is recorded and nothing reports it: the
+  not-receiving-data safeguard needs a shell-activity signal, which no
+  BASH_ENV-route backend has. The route's other backends still read "not
+  available" for the check.
 - **Coverage and skip gates do not see darwin**
   ([#453](https://github.com/hivecommons/crux/issues/453)).
 
