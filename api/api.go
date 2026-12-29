@@ -112,7 +112,9 @@ const (
 // wedged stops reading as a running background service (#260); since #440
 // a stale loop also turns the route's answer non-2xx (see Health below).
 type BackgroundLoop struct {
-	// Name is the loop's Background method name, as Background lists it.
+	// Name is the loop's Background method name, as Background lists it, or
+	// GateExpirySweep for the server's own gate expiry sweep, which
+	// Background does not list.
 	Name string `json:"name"`
 	// LastTick is when the loop last recorded progress (its start, then each
 	// completed tick); AgeSeconds is how long ago that was at answer time.
@@ -142,8 +144,10 @@ type Health struct {
 	Background []string `json:"background,omitempty"`
 	// BackgroundLoops reports each Background loop's liveness — when it last
 	// recorded progress and whether that is stale — when the runtime
-	// implements crux.BackgroundLoopReporter; absent otherwise. Background
-	// above remains the names of the loops the server runs in-process.
+	// implements crux.BackgroundLoopReporter, plus GateExpirySweep while a
+	// server with a gate service is serving; absent with neither. Background
+	// above remains the names of the crux.Background loops the server runs
+	// in-process.
 	// Like tmux and lanes, the route answers 503 (with this body) when any
 	// loop with a known interval is stale (#440), so an HTTP prober that
 	// reads only the status code sees the degradation.
