@@ -143,6 +143,10 @@ type Server struct {
 	// workServices lists the route prefixes project principals may call;
 	// see workService.
 	workServices []string
+	// gateSweptAt is the gate expiry sweep's heartbeat; zero while it is not
+	// running.
+	gateSweptAt       time.Time
+	gateSweepInterval time.Duration
 }
 
 // New returns a Server for rt with the defaults filled in.
@@ -158,6 +162,9 @@ func (s *Server) defaults() {
 	}
 	if s.PollInterval <= 0 {
 		s.PollInterval = DefaultPollInterval
+	}
+	if s.gateSweepInterval <= 0 {
+		s.gateSweepInterval = defaultGateSweepInterval
 	}
 	if s.LaunchContext == nil {
 		s.LaunchContext = context.Background()
@@ -347,6 +354,8 @@ func (s *Server) Serve(ctx context.Context, ls *Listeners) error {
 	go s.watchStates(ctx)
 
 	handler := s.Handler()
+	// After Handler, which installs the gate observer the sweep reports to.
+	defer s.startGateSweep(ctx)()
 	errc := make(chan error, 2)
 	var servers []*http.Server
 	serveOn := func(network string, l net.Listener) {

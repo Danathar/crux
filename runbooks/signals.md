@@ -6,7 +6,8 @@ with a logs endpoint, their slog records) over OTLP/HTTP when an OTLP endpoint
 is configured and the signal is enabled.
 Without an SDK provider, instruments are no-ops. Hive running Crux in-process installs its own telemetry provider; the
 callback instruments are recorded by the process serving the callback API,
-and the contained-run instruments by the process serving `/v1/runs`.
+and the contained-run instruments by the process serving `/v1/runs`, and the
+human-gate instruments by the process serving `/v1/gates`.
 Server spans (serve, callback, inference translator) continue an inbound W3C
 trace context: when a caller sends `traceparent`, the span joins the caller's
 trace; without it each span is its own root trace.
@@ -36,6 +37,10 @@ in a row have the same attributes.
 | `crux.agent.kick.duration` | Histogram | `agent.role`, `outcome` |
 | `crux.runs.outcomes` | Counter | `outcome` |
 | `crux.runs.duration` | Histogram | `outcome` |
+| `crux.gates.outcomes` | Counter | `status` |
+| `crux.gates.wait.duration` | Histogram | `status` |
+| `crux.gates.waiting` | Gauge | (none) |
+| `crux.gates.oldest_wait` | Gauge | (none) |
 | `crux.watchdog.restarts` | Counter | `outcome` |
 | `crux.watchdog.escalations` | Counter | (none) |
 | `crux.watchdog.liveness.transitions` | Counter | `from`, `to` |
@@ -120,6 +125,15 @@ Attribute domains:
   true duration ended with the previous process and is not knowable. Each
   failed or unfinished run also writes a Warn line naming the run and the
   scrubbed reason to the serving process's log.
+- Gate `status` is how a human gate closed: `answered` or `expired` (nobody
+  answered within its timeout). `wait.duration` is open to close, in seconds.
+  `crux serve` expires overdue gates on a 30s sweep as well as on every read,
+  so an expiry is recorded within about 30s even when nobody is polling the
+  gate. The same sweep sets `waiting` (gates still open) and `oldest_wait`
+  (seconds the oldest of them has waited, 0 when none). Each expiry writes a
+  Warn line, `crux serve: gate expired with no answer`, naming the gate; open
+  and answer write Info lines. A sweep that cannot read a gate record writes a
+  Warn line, `crux serve: gate expiry sweep`, once until the failure changes.
 - An agent step whose record or transcript cannot be saved keeps its outcome
   and writes a Warn line, `agentstep: step record not saved` or
   `agentstep: step transcript not written`, naming the run and step. After the
@@ -284,6 +298,7 @@ ratios, not SLOs or alert thresholds.
 | Callback failures | `crux.callback.requests` with `status_class=5xx` / all callback requests; inspect `capability` and `code`, and review 4xx refusals separately. Requests that never reach the callback server are not counted. | [Is the hive callback reachable?](agent-not-working.md#2-is-the-hive-callback-reachable) |
 | Stale hive policy | `crux.hivecap.policy.refresh` with `outcome=error` / all refreshes. Sustained `error` means the runtime is enforcing an old snapshot; the `hive_callback_unavailable` condition with key `policy` carries `error` and `snapshot_age`. A steady `not_configured` with no condition is a hive without the policy capability, not an outage. | [Is the hive callback reachable?](agent-not-working.md#2-is-the-hive-callback-reachable) |
 | Substrate kick failures | `crux.substratebridge.requests` with `status_class=5xx` / all bridge requests, and the same ratio for `crux.substratebroker.requests`; group by `route` and `code`. Review broker `forbidden` and `unprocessable` separately: they are usually writes the broker refused, but a sudden rise in `forbidden` across all routes can mean the egress gateway path is broken. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
+| Gates expiring unanswered | `crux.gates.outcomes` with `status=expired` / all gate outcomes; read with `crux.gates.waiting` and `crux.gates.oldest_wait`. An expiry means a run asked for a person and none answered in time. `crux gate list --status waiting` shows what is waiting now; the server log names each expired gate. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
 | Lane broker failures | `crux.lanes.operations` with `outcome` in `unavailable`, `timeout` or `error` / all lane operations; group by `lane.operation` and `lane.id`. `empty` is an idle claim, not a failure; review `invalid`, `forbidden`, `conflict`, `cursor`, `stale` and `capacity` separately as caller-side refusals. A burst of `unavailable` across every operation means the NATS connection is down: look for the broker's disconnect log line. | [Is the server up?](agent-not-working.md#1-is-the-server-up) |
 | Lane backlog | `crux.lanes.pending` by `lane.id`: leases held but not acknowledged, summed over the lane's delivery groups. A value that stays pinned while claims return `capacity` means every group is at its `max_pending` ceiling: work is arriving faster than consumers ack. A value that stays nonzero while claims return `empty` means leases are held but idle (consumers stalled mid-lease). A lane whose point disappears is unreadable, not empty — check the broker's disconnect log line. | [Is the server up?](agent-not-working.md#1-is-the-server-up) |
 | Inference failures | `crux.proxy.inference.requests` with `status_class=5xx` / all inference requests; inspect `outcome` and 4xx separately. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
