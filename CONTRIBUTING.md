@@ -75,6 +75,11 @@ The module stays standalone: it must never import
 `github.com/hivecommons/hive`. Host-specific behaviour belongs behind the
 interfaces a host wires (see "What crux exposes" in the README).
 
+Linux and macOS are both tier-1 platforms. Shell that crux runs has to work
+under macOS `/bin/bash` 3.2, and platform-specific code has to say what happens
+on the other platform: see
+[docs/platform-support-tiers.md](docs/platform-support-tiers.md).
+
 ## The mechanism contract
 
 `effectledger`, `audit`, `gate` and the `Profile` types in
@@ -137,6 +142,11 @@ without both (crux#438):
    which minor release the evaluation moves to. An evaluation that
    happened but was not recorded is a missed release step, not a
    deferred one.
+
+Also check, before tagging, that the macOS legs are green on the commit being
+tagged (the release workflow tests on Linux only) and that no
+[silent supervision failure](docs/platform-support-tiers.md#silent-supervision-failures)
+is open against a tier-1 platform.
 
 A release is the consumer vehicle for the install paths the README front
 door serves — Homebrew, `go install`, the container image and the release
