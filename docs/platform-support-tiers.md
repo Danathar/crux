@@ -116,12 +116,6 @@ yet. Each has a tracker with a keep/drop-by date
 removes it from this list, and a drop decision moves it to "Linux only by
 design" above.
 
-- **Session recycle ignores the memory budget**
-  ([#499](https://github.com/hivecommons/crux/issues/499)).
-  `session_recycle.max_rss_mb` is measured from `/proc`, so the reading is
-  always 0 and the budget never triggers. `max_age` still recycles. Crux logs
-  one warning per process when the policy is on and `/proc` cannot be read
-  (`session recycle: memory budget unavailable on this host`).
 - **Leftover CLI processes are not reaped before a relaunch**
   ([#500](https://github.com/hivecommons/crux/issues/500)). The reaper scans
   `/proc`; on darwin it logs a warning and kills nothing.
