@@ -105,10 +105,18 @@ per-backend readers beside it). The BASH_ENV routes record only under bash 4
 or newer: on older bash (such as macOS `/bin/bash` 3.2) the script skips
 its EXIT trap, because there any EXIT trap turns a `set -e` expansion-error
 exit from 1 into 0 (hivecommons/crux#349). Those hosts produce no records, and
-nothing reports it: the not-receiving-data safeguard watches only a covered
-backend's shell-activity signal, and no BASH_ENV-route backend is covered,
-so their rows say the check is not available for that backend rather than
-not receiving data.
+nothing reports it: the not-receiving-data safeguard needs a backend's
+shell-activity signal, and no BASH_ENV-route backend has one. So on such a
+host the rows of `claude` and the inference backends read as on while nothing
+is recorded, and the rows of the other BASH_ENV-route backends say the check
+is not available for that backend.
+
+Two limits of the `claude` route, which the inference backends share. Claude
+Code's own start-up shells are recorded beside the agent's commands; they exit
+0 under their own command text, so they raise no note. And its wrapper takes
+part of each record's size limit: a command longer than about 2,500 characters
+is recorded cut to about its first 700, so longer commands that start the same
+way count as the same command.
 
 A backend is **covered** only when a committed, re-runnable harness made its
 real CLI produce a correct command record, and the evidence includes the
@@ -121,8 +129,8 @@ what the not-receiving-data safeguard watches for a covered backend, or
 Every not-covered row's follow-up column points at
 [#474](https://github.com/hivecommons/crux/issues/474), this repository's
 live tracker for the coverage debt: it sequences which backend earns
-coverage next (`claude` first — one harness unblocks it and the four
-inference backends that follow it) and carries the keep/drop dates for the
+coverage next (`claude`, whose one harness also covers the four inference
+backends that follow it, went first) and carries the keep/drop dates for the
 route-less tier. Until 2026-12-29 the column linked a closed issue in the
 Hive repository (hivecommons/hive#14559, closed as partially addressed in
 the tree this policy left), so the debt had no live home here (#471).
@@ -134,7 +142,7 @@ row here differs from the code.
 
 | Backend | Route | Status | Evidence | Shell-activity signal | Follow-up issue |
 | --- | --- | --- | --- | --- | --- |
-| `claude` | BASH_ENV (neutral), unwraps `eval '…'` | Not covered: BASH_ENV route installed while the check is on, but no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
+| `claude` | BASH_ENV (neutral), unwraps `eval '…'` | Covered | stub-provider harness `run.sh`, `claude --version`: 2.1.358 (Claude Code) | safeguard unavailable | — |
 | `copilot` | Hive reads `events.jsonl`: shell `tool.execution_complete` (`shellExecution.exitCode`) | Covered | real-run `events.jsonl` (`record.sh`), `copilot --version`: GitHub Copilot CLI 1.0.91 | shell `tool.execution_start` / `tool.execution_complete` | — |
 | `goose` | BASH_ENV (neutral) | Not covered: BASH_ENV route installed while the check is on, but no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
 | `codex` | BASH_ENV (neutral), one record across `exec /bin/bash -c` | Not covered: BASH_ENV route installed while the check is on, but no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
@@ -158,10 +166,10 @@ row here differs from the code.
 | `grok` | none yet; planned: headless turn records | Not covered: headless-only backend with no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
 | `hermes` | none yet; planned: headless turn records | Not covered: headless-only backend with no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
 | `openclaw` | none yet; planned: headless turn records | Not covered: headless-only backend with no committed real-run harness evidence yet (C4) | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
-| `vllm` | follows `claude` (drives Claude Code) | Not covered: follows `claude`, which is not covered | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
-| `llm-d` | follows `claude` (drives Claude Code) | Not covered: follows `claude`, which is not covered | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
-| `litellm` | follows `claude` (drives Claude Code) | Not covered: follows `claude`, which is not covered | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
-| `watsonx` | follows `claude` (drives Claude Code) | Not covered: follows `claude`, which is not covered | None | n/a | [#474](https://github.com/hivecommons/crux/issues/474) |
+| `vllm` | follows `claude` (drives Claude Code) | Covered | `claude`'s harness, its `--bare` run, `claude --version`: 2.1.358 (Claude Code) | safeguard unavailable | — |
+| `llm-d` | follows `claude` (drives Claude Code) | Covered | `claude`'s harness, its `--bare` run, `claude --version`: 2.1.358 (Claude Code) | safeguard unavailable | — |
+| `litellm` | follows `claude` (drives Claude Code) | Covered | `claude`'s harness, its `--bare` run, `claude --version`: 2.1.358 (Claude Code) | safeguard unavailable | — |
+| `watsonx` | follows `claude` (drives Claude Code) | Covered | `claude`'s harness, its `--bare` run, `claude --version`: 2.1.358 (Claude Code) | safeguard unavailable | — |
 
 A backend moves to "Covered" only together with its committed harness
 evidence, under `agent/testdata/repeat_failure/<backend>/`.
