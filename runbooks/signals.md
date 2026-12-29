@@ -45,7 +45,10 @@ in a row have the same attributes.
 | `crux.watchdog.restarts` | Counter | `outcome` |
 | `crux.watchdog.escalations` | Counter | (none) |
 | `crux.watchdog.liveness.transitions` | Counter | `from`, `to` |
-| `crux.sandbox.runs` | Counter | `outcome`, `timeout_phase` (timeouts), `publish` (when applicable) |
+| `crux.sandbox.runs` | Counter | `outcome`, `timeout_phase` (timeouts), `fail_reason` (failures and timeouts, when known), `publish` (when applicable) |
+| `crux.sandbox.job.node_retries` | Counter | `fail_reason` |
+| `crux.sandbox.job.node_breaker.trips` | Counter | (none) |
+| `crux.sandbox.job.node_breaker.avoidances` | Counter | (none) |
 | `crux.callback.requests` | Counter | `capability`, `status_class`, `code` |
 | `crux.callback.request.duration` | Histogram | `capability`, `status_class`, `code` |
 | `crux.hivecap.policy.refresh` | Counter | `outcome` |
@@ -170,7 +173,18 @@ Attribute domains:
   published a different tip during the run), or `pr_refused` (the target PR
   was no longer pushable, or it could not be re-read before the push — a
   transient PR-read failure reads the same); it is absent when the run
-  produced no publish signal.
+  produced no publish signal. On `failed` and `timed_out` runs, `fail_reason`
+  is the launcher's classification: `node_unhealthy`, `waiting_for_node`,
+  `job_never_started`, `job_start_stalled`, `setup_failed`, or `other`; it is
+  absent when the launcher reported none.
+- The `crux.sandbox.job.*` counters come from the Kubernetes Job launcher,
+  for agent kicks, contained runs and publish verify Jobs alike.
+  `node_retries` counts launches replaced by a second Job on another node, by
+  the `fail_reason` that caused it (`node_unhealthy` or `job_never_started`).
+  `node_breaker.trips` counts nodes that newly tripped the never-started
+  breaker, and `node_breaker.avoidances` counts the tripped nodes a launch
+  steered away from, one per node per launch. No node name is an attribute: the
+  launcher's Warn lines name the node.
 - Callback `capability` is `tokens`, `github_rest`, `usage`, `canary`,
   `text`, `conditions`, `linear`, `pulls`, `policy`, `inference_routes`,
   `inference_activity`, `effects`, `agent_mint`, `bob`, `knowledge_advise`,
@@ -296,7 +310,8 @@ ratios, not SLOs or alert thresholds.
 | Run failures | `crux.runs.outcomes` with `outcome=failed` or `outcome=unfinished` / all run outcomes. `failed` covers provisioning, launch, timeout and teardown failures; `unfinished` means the exit was never learned, so a spike usually coincides with `crux serve` restarts — check `uptime_seconds`. Each failed or unfinished run also logs a Warn line naming the run and the scrubbed reason to the server's stderr. | [Is the server up?](agent-not-working.md#1-is-the-server-up) |
 | Run signals lost | `crux.runs.signal_append_failures`: any increment is a `started`, `step` or `done` turn signal that was not saved; the run went ahead. Each also logs a `Warn` line `crux runs: turn signal not recorded` with the run, `kind` and `error_class` (`corrupt`, `permission`, `no_space`, `other`). A lost `done` leaves a follower of `/v1/runs/{id}/signals` seeing the run as still in flight, so read `GET /v1/runs/{id}` for its status. `corrupt` means a line of that run's `signals.jsonl` no longer parses, and a server that has to resume the log (after a restart, or for a run with nothing appended yet) can append nothing more to it. `no_space` or `permission` points at the work directory. | [Is the server up?](agent-not-working.md#1-is-the-server-up) |
 | Watchdog actions | `crux.watchdog.restarts` by `outcome` and `crux.watchdog.escalations` are event counts, not failure ratios: a restart is the watchdog already reacting, and any escalation means an agent hit the crash-loop cap and is paused until an operator resumes it. A rising `wedged_timeout` or `failed` rate means the restart path itself is suspect. `crux.watchdog.liveness.transitions` shows which classes agents are falling from and to; flapping (repeated transitions on one agent) shows as a high transition rate. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
-| Sandbox run failures | `crux.sandbox.runs` with `outcome=failed` / all sandbox runs; track `timed_out` separately and group by `timeout_phase`, and inspect `publish=pr_withheld` and `publish=pr_refused` rates: a withheld publish is the agent's own verdict or a failed verify command, not a sandbox fault. Operator pauses and stops of mid-flight runs count as `cancelled`, not `failed`, so a maintenance window does not read as a failure spike. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
+| Sandbox run failures | `crux.sandbox.runs` with `outcome=failed` / all sandbox runs; track `timed_out` separately and group by `timeout_phase`, group both by `fail_reason` to separate infrastructure faults from the agent's own failures, and inspect `publish=pr_withheld` and `publish=pr_refused` rates: a withheld publish is the agent's own verdict or a failed verify command, not a sandbox fault. Operator pauses and stops of mid-flight runs count as `cancelled`, not `failed`, so a maintenance window does not read as a failure spike. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
+| Sandbox node faults | `crux.sandbox.job.node_retries` by `fail_reason`, and `crux.sandbox.job.node_breaker.trips`, are event counts, not failure ratios: a retried launch can still succeed. A trip, or a sustained retry rate, points at a sick node; the launcher's Warn lines name it. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
 | Callback failures | `crux.callback.requests` with `status_class=5xx` / all callback requests; inspect `capability` and `code`, and review 4xx refusals separately. Requests that never reach the callback server are not counted. | [Is the hive callback reachable?](agent-not-working.md#2-is-the-hive-callback-reachable) |
 | Stale hive policy | `crux.hivecap.policy.refresh` with `outcome=error` / all refreshes. Sustained `error` means the runtime is enforcing an old snapshot; the `hive_callback_unavailable` condition with key `policy` carries `error` and `snapshot_age`. A steady `not_configured` with no condition is a hive without the policy capability, not an outage. | [Is the hive callback reachable?](agent-not-working.md#2-is-the-hive-callback-reachable) |
 | Substrate kick failures | `crux.substratebridge.requests` with `status_class=5xx` / all bridge requests, and the same ratio for `crux.substratebroker.requests`; group by `route` and `code`. Review broker `forbidden` and `unprocessable` separately: they are usually writes the broker refused, but a sudden rise in `forbidden` across all routes can mean the egress gateway path is broken. | [Why is one agent not working?](agent-not-working.md#3-why-is-one-agent-not-working) |
