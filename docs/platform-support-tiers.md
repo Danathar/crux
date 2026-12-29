@@ -126,12 +126,12 @@ design" above.
   ([#500](https://github.com/hivecommons/crux/issues/500)). The reaper scans
   `/proc`; on darwin it logs a warning and kills nothing.
 - **The repeated-failure check records nothing under `/bin/bash` 3.2**
-  ([#501](https://github.com/hivecommons/crux/issues/501);
-  [why](backend-support-tiers.md#repeated-failure-check)). The rows for
-  `claude`, the four inference backends and `aider` read as on while nothing
-  is recorded. The not-receiving-data safeguard needs a shell-activity
-  signal, which these backends lack. `aider` sources the same recorder from
-  `~/.bashrc` and runs it under `/bin/bash` too.
+  ([why](backend-support-tiers.md#repeated-failure-check)). The rows for
+  `claude`, the four inference backends and `aider` read "repeat-failure check
+  not available on this shell", and crux logs a warning once. `aider` sources
+  the same recorder from `~/.bashrc` and runs it under `/bin/bash` too.
+  Whether to record there or require bash 4 is tracked in
+  [#501](https://github.com/hivecommons/crux/issues/501).
 
 ## Silent supervision failures
 
