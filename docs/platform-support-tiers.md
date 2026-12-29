@@ -91,6 +91,7 @@ so, instead of returning zero or an empty result.
 | Linux | darwin | On darwin |
 | --- | --- | --- |
 | `agent/permissions_entry_linux.go` | `agent/permissions_entry_other.go` | Same repair, pinned through a write or parent-directory descriptor because there is no `O_PATH` |
+| `agent/reap_scan_other.go` | `agent/reap_scan_darwin.go` | Same pre-relaunch reap of leftover CLI processes, matched on `HIVE_AGENT` through `sysctl` instead of `/proc`. A process whose environment darwin withholds (another user's when not root, or a code-signing restricted binary) is left alone |
 | `agent/tmuxcompat/procname_linux.go`, `termios_linux.go` | `agent/tmuxcompat/procname_darwin.go`, `termios_darwin.go` | Same behavior |
 | `egressmark/somark_linux.go` | `egressmark/somark_other.go` | No-op: `SO_MARK` and the iptables redirect it exempts from are Linux-only |
 | `posture/check_linux.go` | `posture/check_other.go` | Reports no gaps without inspecting anything; an empty result is not evidence of containment |
@@ -117,8 +118,6 @@ yet. The PR that closes one removes it from this list.
 - **Session recycle ignores the memory budget, silently.**
   `session_recycle.max_rss_mb` is measured from `/proc`, so the reading is
   always 0 and the budget never triggers. `max_age` still recycles.
-- **Leftover CLI processes are not reaped before a relaunch.** The reaper scans
-  `/proc`; on darwin it logs a warning and kills nothing.
 - **The repeated-failure check records nothing under `/bin/bash` 3.2**
   ([why](backend-support-tiers.md#repeated-failure-check)). The rows for
   `claude`, the four inference backends and `aider` read as on while nothing
