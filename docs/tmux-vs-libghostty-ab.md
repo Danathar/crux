@@ -214,6 +214,27 @@ them; all four ran back to back, 00:36–00:41 UTC, non-race builds):
   including `restarted_supervisor_reaches_session: false` on both arms and
   `session_survives_supervisor_sigkill` true on tmux, false on libghostty.
 
+## Keeping the opt-in backend
+
+Crux keeps libghostty-vt as an opt-in backend for **lower capture latency**
+([#487](https://github.com/hivecommons/crux/issues/487)). In the 2026-12-24
+run with 50 idle codex sessions, p95 capture took 0.254 ms on libghostty and
+21.10 ms on tmux. The trade-off is memory. With 2000 rows of scrollback,
+libghostty used 3.2× tmux's marginal PSS per session.
+
+The current consumer is Hive's optional [`crux-tmux` image build](https://github.com/hivecommons/hive/blob/v7/src/Dockerfile).
+Setting `CRUX_TMUX_REF` builds `crux-tmux` with `-tags libghostty`. Running
+sessions on it also requires `CRUX_SESSION_BACKEND=libghostty`.
+
+The accepted cost is the per-PR
+[`libghostty` CI job](../.github/workflows/ci.yml). It builds the tagged
+backend, runs the shared conformance suite, tests Manager integration and
+crash recovery, and publishes the paired A/B results as `sessionbackend-ab`.
+
+**Review by 2027-06-25.** If nobody runs the backend and no materially
+different libghostty-vt release has appeared by then, drop the backend and
+its CI job. Keep the `agent/sessionbackend` seam and the A/B harness.
+
 ## Before switching the default
 
 This section is the definition #209's "tmux stays default until A/B proves
@@ -222,14 +243,12 @@ switch" points at (#272). The switch is one change: the default of
 `tmux` versus `crux-tmux`) flipping from tmux to libghostty, shipped as a PR
 that also updates this doc's status line and #209/#216. The maintainer's
 merge of that PR is the call; anyone may open it once every gate below is
-green. Until then tmux stays the default and libghostty-vt stays the opt-in
-backend for memory-constrained hosts.
+green. Until then tmux stays the default.
 
-The decision point is the filing of the deciding rows (below), not a
-calendar date: once they are in, the gates are read once, and either the
-switch PR is opened or tmux is recorded as staying. The gates are not
-re-opened without new evidence — a new mitigation, or a materially different
-libghostty-vt release.
+The switch decision rests on the deciding rows. The gates are read once when
+those rows are filed, and either the switch PR is opened or tmux is recorded
+as staying. Reopen the gates only with new evidence — a new mitigation or a
+materially different libghostty-vt release.
 
 **The gates were read once, on the 2026-12-24 deciding rows: gate 1 (memory)
 fails — libghostty's marginal PSS per session is 3.2× tmux's on the same
