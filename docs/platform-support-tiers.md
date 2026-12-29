@@ -33,8 +33,7 @@ builds it.
    package including `./agent` (with behavioural tests failing closed), and the
    `crux serve` smoke.
 3. The coverage floors and the test-skip baseline score the statements and
-   skips only that platform compiles or runs. Darwin does not meet this yet
-   ([#453](https://github.com/hivecommons/crux/issues/453)).
+   skips only that platform compiles or runs.
 4. Supervision features work there, or the platform difference is listed on
    this page.
 5. Platform-specific code meets the [compatibility bar](#compatibility-bar).
@@ -57,7 +56,7 @@ From [`ci.yml`](../.github/workflows/ci.yml),
 | `go test ./agent` | yes | yes |
 | `smoke crux serve` | yes | yes |
 | cross-compile, amd64 and arm64 | yes | yes |
-| coverage floors and test-skip baseline | yes | no (#453) |
+| coverage floors and test-skip baseline | yes | yes (arm64), scored apart from Linux |
 | golangci-lint, govulncheck, gosec | yes | no, so darwin-only files are not analysed |
 | `lanes`/`api`/`serve` integration without `-short` | yes | no |
 | nightly unshortened `./agent` | yes | no |
@@ -123,8 +122,6 @@ yet. The PR that closes one removes it from this list.
   ([why](backend-support-tiers.md#repeated-failure-check)). No backend on that
   route is covered yet, so its rows read "not available" on every platform; it
   would become a silent gap as soon as one is.
-- **Coverage and skip gates do not see darwin**
-  ([#453](https://github.com/hivecommons/crux/issues/453)).
 
 ## Silent supervision failures
 
