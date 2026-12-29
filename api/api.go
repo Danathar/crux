@@ -168,6 +168,11 @@ type Health struct {
 	// lane routes; absent when it does not. Like tmux, the route answers
 	// 503 (with this body) when the broker is disconnected.
 	Lanes *LaneHealth `json:"lanes,omitempty"`
+	// Audit is the durable audit sink's write state when the server has one
+	// that reports failures (crux.ErrorAuditSink); absent otherwise. Unlike
+	// the fields above it never changes the status: audit recording never
+	// fails an operation.
+	Audit *AuditHealth `json:"audit,omitempty"`
 	// Error and Code are set only on a non-2xx answer and share their wire
 	// keys with api.Error, so the 503 body also decodes as the Error that
 	// Client surfaces in a *StatusError: a caller polling health (the
@@ -189,6 +194,15 @@ type LaneHealth struct {
 	// reconnecting, disconnected, connecting, draining_subs, draining_pubs
 	// or closed. It says more than Connected when the broker is mid-retry.
 	State string `json:"state,omitempty"`
+}
+
+// AuditHealth is the wire form of the durable audit sink's write state.
+type AuditHealth struct {
+	// Failing is whether the most recent write the sink reported on failed.
+	Failing bool `json:"failing"`
+	// ConsecutiveFailures is how many writes in a row have failed; absent
+	// when not failing.
+	ConsecutiveFailures int64 `json:"consecutive_failures,omitempty"`
 }
 
 // HiveCallback is the wire form of the callback client's status.

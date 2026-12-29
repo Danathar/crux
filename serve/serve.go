@@ -29,6 +29,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hivecommons/crux/internal/privatedir"
@@ -130,6 +131,10 @@ type Server struct {
 
 	now     func() time.Time
 	started time.Time
+
+	// auditFailures is how many writes in a row AuditSink has reported
+	// failed.
+	auditFailures atomic.Int64
 
 	mu          sync.Mutex
 	subscribers map[chan api.Event]struct{}
@@ -395,6 +400,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		hc := s.HiveCallback()
 		h.HiveCallback = &hc
 	}
+	// A failing audit sink is reported but leaves the status alone: audit
+	// recording never fails an operation, so serving is not degraded by it.
+	h.Audit = s.auditHealth()
 	status := http.StatusOK
 	if path, err := tmux.LookPath(); err != nil {
 		// The body doubles as an api.Error so api.Client reports the cause:
