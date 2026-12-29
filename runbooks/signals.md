@@ -8,9 +8,9 @@ Without an SDK provider, instruments are no-ops. Hive running Crux in-process in
 callback instruments are recorded by the process serving the callback API,
 and the contained-run instruments by the process serving `/v1/runs`, and the
 human-gate instruments by the process serving `/v1/gates`.
-Server spans (serve, callback, inference translator) continue an inbound W3C
-trace context: when a caller sends `traceparent`, the span joins the caller's
-trace; without it each span is its own root trace.
+Server spans (serve, callback, inference translator, task MCP `tools/call`)
+continue an inbound W3C trace context: when a caller sends `traceparent`, the
+span joins the caller's trace; without it each span is its own root trace.
 Missing data is not proof of health: check the exporter, collection and whether
 that component receives traffic. No metrics backend or alert thresholds are
 assumed here.
@@ -51,6 +51,9 @@ in a row have the same attributes.
 | `crux.sandbox.job.node_breaker.avoidances` | Counter | (none) |
 | `crux.callback.requests` | Counter | `capability`, `status_class`, `code` |
 | `crux.callback.request.duration` | Histogram | `capability`, `status_class`, `code` |
+| `crux.taskmcp.requests` | Counter | `method`; `tool` on `tools/call` points |
+| `crux.taskmcp.errors` | Counter | `method`; `tool` on `tools/call` points |
+| `crux.taskmcp.call.duration` | Histogram | `method`, `tool` |
 | `crux.hivecap.policy.refresh` | Counter | `outcome` |
 | `crux.hivecap.inference.routes.pushes` | Counter | `outcome` |
 | `crux.proxy.inference.requests` | Counter | `status_class`, `outcome` |
@@ -195,6 +198,24 @@ Attribute domains:
   `forbidden`, `rate_limited`, or `panic`. `panic` means the handler panicked:
   it is counted as `5xx`, but the caller sees a dropped connection, not a 500
   body.
+- Task MCP (the contributor-facing `tools/call` endpoint) `method` is the
+  fixed JSON-RPC set it answers (`initialize`, `ping`, `tools/list`,
+  `tools/call`), `notification` (every `notifications/` message), or
+  `other` (anything else, including a body that never parsed). `tool` is
+  one of the endpoint's eight declared tools (`task_context`,
+  `related_work`, `ci_health`, `context_bundle`, `repo_conventions`,
+  `dependencies`, `history`, `knowledge`), or `other` — never a
+  caller-supplied name outside that set, and absent on points for methods
+  that run no tool. `errors` counts rpc errors and scope refusals: a
+  refusal answers the client with refusal data rather than an rpc error,
+  but the call still failed. Each failure also writes a Warn line naming
+  the method, the tool and the scrubbed reason, but only when the serving
+  host has wired the handler's optional Logger: a nil Logger discards,
+  and the hive dashboard currently constructs the handler without one,
+  so on that surface the failure is visible only through these
+  instruments and the span status — a silent dashboard log is not
+  evidence of no failures. These instruments are recorded by the process
+  serving the endpoint (the hive dashboard), not the `crux` binary.
 - Hive policy refresh `outcome` is `ok`, `not_configured` (hive has no policy
   capability and no snapshot was ever fetched; the runtime is on its own
   configuration and no condition is raised), or `error` (any other failure,
