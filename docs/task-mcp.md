@@ -165,7 +165,7 @@ also be sent in the `X-Hive-Task-ID` header.
   session, repository, issue or PR number and run stage, and stores its hash
   with the task lease.
 - The bearer works only while that lease record is unexpired and still holds
-  the token's id and hash. The lease window is 30 minutes and each accepted
+  the token's id and hash. The lease window is 15 minutes and each accepted
   `task_progress` renews it; releasing, completing or failing the task revokes
   access. The token's own expiry is a hard upper bound of 24 hours after
   assignment.
