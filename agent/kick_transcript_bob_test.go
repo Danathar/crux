@@ -390,3 +390,40 @@ func TestBobTranscriptQuery_OverCapFailsFast(t *testing.T) {
 		t.Errorf("over-cap read took %s (ctx %v): node was left blocked", time.Since(start), ctx.Err())
 	}
 }
+
+// bobshell records the cwd its process saw, which is the symlink-resolved
+// path; hive knows the agent directory by the path it was configured with.
+// The query must find the task under either spelling (#28773).
+func TestBobTranscriptQuery_MatchesResolvedDirectory(t *testing.T) {
+	ms := bobTestStart.UnixMilli()
+	real := t.TempDir()
+	// t.TempDir() is not symlink-free on every platform: on macOS it lives
+	// under /var/folders, a symlink to /private/var/folders. bobshell records
+	// the resolved cwd, so every expectation below uses the resolved spelling.
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "agents")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	dirs := bobProjectDirs(link)
+	if !strings.Contains(dirs, "\n"+resolved) {
+		t.Fatalf("bobProjectDirs(%q) = %q, want the resolved %q too", link, dirs, resolved)
+	}
+	if got := bobProjectDirs(""); got != "" {
+		t.Errorf("bobProjectDirs(\"\") = %q, want empty", got)
+	}
+	if got := bobProjectDirs(resolved); got != filepath.Clean(resolved) {
+		t.Errorf("bobProjectDirs(%q) = %q, want no extra spelling", resolved, got)
+	}
+	db := buildRealBobStore(t, []bobTestTask{{ID: "cur", Dir: resolved, At: ms + 1}},
+		[]bobTestMessage{{ID: "m1", Task: "cur", Role: "user", Data: `{"role":"user","content":"hi"}`, At: ms + 2}})
+	ctx, cancel := context.WithTimeout(context.Background(), bobTranscriptQueryTimeout)
+	defer cancel()
+	out, err := bobTranscriptQuery(ctx, db, dirs, ms)
+	if err != nil || !strings.Contains(string(out), "hi") {
+		t.Fatalf("query by symlinked dir: %q, %v", out, err)
+	}
+}
