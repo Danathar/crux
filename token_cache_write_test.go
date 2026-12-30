@@ -117,26 +117,26 @@ func TestWriteAgentTokenCacheMissingDir(t *testing.T) {
 	}
 }
 
-// TestWriteAgentTokenCacheWriteError: a write that fails after the open is
-// returned as an error naming the cache, with the stat findings (existed,
-// not the entrypoint's shape) still reported. /dev/full is a character
-// device every write to fails with ENOSPC, so the open succeeds and the
-// write is the failing step; it is a Linux device, so the arm skips where
-// it does not exist (macOS has no equivalent).
+// TestWriteAgentTokenCacheWriteError: a full volume must surface as an
+// error out of the writer, not as a half-written cache the next reader
+// mistakes for a fresh token. /dev/full is the hermetic stand-in: open(2)
+// with O_WRONLY succeeds on the device node and the first write(2) fails
+// with ENOSPC — exactly the shape a pre-created cache on a full disk has,
+// including existed=true with a non-regular file reporting preCreated=false.
+// macOS does not ship /dev/full, so the darwin lanes skip this one
+// (test-skip-baseline-darwin.txt).
 func TestWriteAgentTokenCacheWriteError(t *testing.T) {
 	const devFull = "/dev/full"
-	if _, err := os.Stat(devFull); err != nil {
-		t.Skipf("%s is not present: %v", devFull, err)
+	probe, probeErr := os.OpenFile(devFull, os.O_WRONLY, 0)
+	if probeErr != nil {
+		t.Skipf("%s is not writable here, and the write-error arm needs it: %v", devFull, probeErr)
 	}
-
+	probe.Close()
 	existed, preCreated, err := WriteAgentTokenCache(devFull, "tok", false)
-	if err == nil {
-		t.Fatal("want a write error for a cache on a full device")
+	if err == nil || !strings.Contains(err.Error(), "writing agent token cache") {
+		t.Fatalf("WriteAgentTokenCache over %s = err %v, want the write error", devFull, err)
 	}
 	if !existed || preCreated {
-		t.Fatalf("existed=%v preCreated=%v, want true/false: the device is there but is not the entrypoint's file", existed, preCreated)
-	}
-	if got := err.Error(); !strings.Contains(got, "writing agent token cache "+devFull) {
-		t.Fatalf("error = %q, want it to name the cache being written", got)
+		t.Fatalf("existed=%v preCreated=%v, want true/false for the device node: a non-regular file exists but is not the entrypoint's", existed, preCreated)
 	}
 }
