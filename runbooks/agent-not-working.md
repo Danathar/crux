@@ -89,11 +89,20 @@ The causes and the matching `crux.serve.logs.follow.gaps` counter are
 described in the [log follow gaps signal](signals.md#user-impact-signals).
 
 The watchdog classifies each agent pane. `crux ps` does not print the pane
-class; it shows state, paused, restart count, busy condition and start
-failure class. Read the class from the server log line
+class, the busy condition or the start failure class. It shows name, id,
+state (with ` (paused)` appended when paused), backend, model, uptime, last
+kick and restart count. `--json` emits the same fields with raw timestamps
+(`started_at`, `last_kick`) and a separate `paused` boolean. Read the pane
+class from the server log line
 `watchdog: liveness transition` (`agent`, `from`, `to`, `reason`) or from the
 published watchdog condition events. `unknown` is "cannot tell yet": it
 never restarts and never reports healthy.
+
+The busy condition (`busy_condition`) and start failure class
+(`start_failure_class`) are fields of `GET /v1/agents/NAME` on the server.
+`GET /v1/agents/NAME/supervision` returns the full `start_failure` state.
+A state of `failed` in `crux ps` can mean the agent is [blocked after
+repeated failed starts](#agent-blocked-after-failed-starts).
 
 | Pane class | Meaning | Action |
 | --- | --- | --- |
@@ -109,6 +118,57 @@ pauses; `observe` raises conditions and alerts only. If a restart loop is
 making things worse, set `HIVE_WATCHDOG_PAUSE=1` (also `true`, `yes`, `on`)
 on the deployment: heal drops to observe at the next config resolve, with no
 redeploy. It can only reduce authority and never turns the watchdog on.
+
+### Agent blocked after failed starts
+
+A start that fails is classified into one of six classes. After 3
+consecutive failures of the same class the agent is marked blocked
+(`blocked` in the `start_failure` state). A `kick` to a blocked agent in
+state `failed` is refused with
+`it is blocked after repeated failed starts: <reason> (N consecutive failed starts)`.
+That refusal is the block's only enforcement, and it reaches only agents in
+state `failed`: an agent that is still running when it records failures (a
+bob session whose key was refused) keeps accepting kicks — the poller stops
+restarting it instead. Nothing else reads the block or the backoff deadline:
+the crash-restart tick and the watchdog supervise only `running` agents, so
+a failed agent is not relaunched automatically at any count, from the first
+failure on. A bob agent parked for a missing key is the one exception —
+saving a key in the dashboard relaunches it, and that relaunch clears the
+record.
+
+Not every class has a production call site yet. Recorded today:
+`credential-rejected` (bob key refused), `credential-missing` (bob and kiro
+with no API key) and `binary-missing` (CLI not found at launch).
+`login-required`, `backend-mismatch` and `no-output` are defined, with
+wording and tests, but nothing in the launch path classifies into them yet,
+so do not expect to see them on a live agent; the Action column is what to do
+if one is reported.
+
+| Start failure class | Meaning | Action |
+| --- | --- | --- |
+| `login-required` | The CLI is up but has no interactive session (a `/login` or device-code prompt) | Authenticate the backend as a human, then restart |
+| `credential-rejected` | A credential was presented and refused (invalid or expired key, 401) | Replace the credential, then restart |
+| `credential-missing` | No credential is configured | Configure one, then restart |
+| `backend-mismatch` | `backend` and `launch_cmd` disagree, so the readiness probe watches for a prompt the launched binary never prints | Make them agree in the definition, then restart |
+| `binary-missing` | The backend's CLI is not on PATH | Install it or fix the server's PATH, then restart |
+| `no-output` | No readiness marker and no diagnosis: not known why it did not start | Read `logs NAME`, then restart |
+
+Each failure records a backoff deadline from a ladder of 1m, 5m, 15m, 30m
+(capped at 30m), applied from the first failure. The ladder is recorded but
+not yet consulted by any relaunch path (see above). Tune it with
+`HIVE_START_FAILURE_BACKOFF_LADDER` (comma-separated positive Go durations,
+for example `30s,2m,10m`) and the block threshold with
+`HIVE_START_FAILURE_BLOCK_THRESHOLD` (default 3) on the deployment.
+
+To clear it, fix the named cause, then restart the agent through the restart
+route (`POST /v1/agents/NAME/restart` — the dashboard's restart button):
+that path clears the failure record and the backoff outright. The CLI has no
+`restart` subcommand; `stop` then `run` relaunches the agent but does not
+clear the record, so `start_failure_class`, the count and `blocked` still
+show the old failure on the fields above, and a later failure of the same
+class resumes at the old count. A bob agent parked for a missing key clears
+its record when the key save relaunches it. Waiting clears nothing: no loop
+re-probes a failed agent on its own.
 
 ### An agent's GitHub requests are refused
 
