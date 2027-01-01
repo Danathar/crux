@@ -98,7 +98,7 @@ func (m *Manager) queueDeferredMentionKickLocked(agent *AgentProcess, message, s
 			"reason", "deferred mention queue full",
 			"queue_cap", maxDeferredMentionKicks,
 		)
-		m.notifyKickObserver(agent.Name, "kick-dropped", dropped.source)
+		m.notifyKickObserver(agent.Name, KickObserverEventDropped, dropped.source)
 	}
 	agent.deferredMentionKicks = append(agent.deferredMentionKicks, deferredKick{message: message, source: source})
 }
@@ -141,7 +141,7 @@ func (m *Manager) drainDeferredMentionKicksLocked(agent *AgentProcess, reason st
 			"source", dropped.source,
 			"reason", reason,
 		)
-		m.notifyKickObserver(agent.Name, "kick-dropped", dropped.source)
+		m.notifyKickObserver(agent.Name, KickObserverEventDropped, dropped.source)
 	}
 	agent.deferredMentionKicks = nil
 }

@@ -3,9 +3,8 @@ package crux
 import "time"
 
 // Kick lifecycle events delivered to fan-out kick observers (#18286). The
-// first two are the events the single-slot SetKickObserver has always
-// carried; the rest exist only on the fan-out path, so the legacy observer
-// sees exactly what it saw before.
+// first three are the events delivered by the legacy observer; the rest exist
+// only on the fan-out path.
 const (
 	// KickEventDelivered: a kick prompt was typed into the agent. Detail is
 	// the delivery trigger.
@@ -13,6 +12,9 @@ const (
 	// KickEventArchived: the agent's kick log was archived. Detail is the
 	// archive reason.
 	KickEventArchived = "kick-log-archived"
+	// KickEventDropped: a deferred kick was discarded before delivery. Detail
+	// is the kick source.
+	KickEventDropped = "kick-dropped"
 	// KickEventQueued: a kick entered the agent's queue.
 	KickEventQueued = "kick-queued"
 	// KickEventCompleted: a queued kick's turn ended. Detail is the

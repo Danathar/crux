@@ -6,10 +6,6 @@ package crux
 // registry, so SetKickObserver stays the single-slot compatibility path it is
 // on v5.
 
-// kickEventDropped is the event a deferred kick that will never be delivered
-// reports through the legacy callback (agent/kick_deferred.go).
-const kickEventDropped = "kick-dropped"
-
 // AddLegacyKickObserver registers fn, a callback in the SetKickObserver shape,
 // alongside any other observer and returns its remover. fn receives exactly
 // the events the single-slot observer receives (kick-delivered,
@@ -32,7 +28,7 @@ func AddLegacyKickObserver(rt Runtime, fn func(agentName, event, detail string))
 	}
 	return reg.AddKickObserver(func(ev KickEvent) {
 		switch ev.Event {
-		case KickEventDelivered, KickEventArchived, kickEventDropped:
+		case KickEventDelivered, KickEventArchived, KickEventDropped:
 			fn(ev.Agent, ev.Event, ev.Detail)
 		}
 	})

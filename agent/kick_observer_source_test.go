@@ -63,12 +63,12 @@ func TestLegacyKickObservers_BothFireOnSameKick(t *testing.T) {
 	m.notifyKickObserver("scanner", KickObserverEventDelivered, source)
 	m.emitKickEvent(crux.KickEvent{Agent: "scanner", Event: crux.KickEventOutputSignal, Signal: crux.OutputSignalFinding})
 	m.notifyKickObserver("scanner", KickObserverEventArchived, kickObserverArchiveDetail("kick", source))
-	m.notifyKickObserver("scanner", "kick-dropped", "mention:IC_2")
+	m.notifyKickObserver("scanner", KickObserverEventDropped, "mention:IC_2")
 
 	want := []legacyKickObsEvent{
 		{"scanner", KickObserverEventDelivered, source},
 		{"scanner", KickObserverEventArchived, "kick source=" + source},
-		{"scanner", "kick-dropped", "mention:IC_2"},
+		{"scanner", KickObserverEventDropped, "mention:IC_2"},
 	}
 	for name, ch := range map[string]chan legacyKickObsEvent{"mention": mentionCh, "linear": linearCh} {
 		for i, w := range want {

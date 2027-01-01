@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+
+	"github.com/hivecommons/crux/config"
 )
 
 // The tests in this file close the per-function coverage residue the gate
@@ -26,20 +28,39 @@ func TestAgentNotFoundErrorMatchesTheSentinel(t *testing.T) {
 }
 
 func TestBackendRequiresInteractiveAuth(t *testing.T) {
-	for backend, want := range map[string]bool{
-		"claude":  true,
-		"copilot": true,
-		"codex":   true,
-		"gemini":  true,
-		"omp":     true,
-		"litellm": false,
-		"vllm":    false,
-		"watsonx": false,
-		"unknown": false,
-		"":        false,
-	} {
+	decisions := map[string]bool{
+		"claude": true, "copilot": true, "codex": true, "gemini": true, "omp": true,
+		// Every other CLI backend is intentionally classified as
+		// non-interactive or configured through credentials outside a login
+		// flow.
+		"goose": false, "pi": false, "bob": false, "aider": false,
+		"agy": false, "opencode": false, "kilo": false, "muse": false,
+		"openhands": false, "omnigent": false, "cline": false, "qwen": false,
+		"crush": false, "droid": false, "codewhale": false, "kiro": false,
+		"grok": false, "hermes": false, "openclaw": false,
+	}
+
+	if len(config.CLIBackends) == 0 {
+		t.Fatal("config.CLIBackends is empty — this test would vacuously pass")
+	}
+	for _, backend := range config.CLIBackends {
+		want, ok := decisions[backend]
+		if !ok {
+			t.Errorf("BackendRequiresInteractiveAuth lacks a documented decision for config.CLIBackends member %q", backend)
+			continue
+		}
 		if got := BackendRequiresInteractiveAuth(backend); got != want {
 			t.Errorf("BackendRequiresInteractiveAuth(%q) = %v, want %v", backend, got, want)
+		}
+	}
+	for backend := range decisions {
+		if !config.IsCLIBackend(backend) {
+			t.Errorf("interactive-auth decision for %q is stale: it is no longer in config.CLIBackends", backend)
+		}
+	}
+	for _, backend := range append(append([]string(nil), config.InferenceBackends...), "unknown", "") {
+		if BackendRequiresInteractiveAuth(backend) {
+			t.Errorf("BackendRequiresInteractiveAuth(%q) = true, want false", backend)
 		}
 	}
 }
@@ -87,11 +108,11 @@ func TestAddLegacyKickObserver_UsesTheRegistry(t *testing.T) {
 		{Agent: "a", Event: KickEventDelivered, Detail: "d1"},
 		{Agent: "a", Event: "some-other-event", Detail: "skip"},
 		{Agent: "b", Event: KickEventArchived, Detail: "d2"},
-		{Agent: "c", Event: kickEventDropped, Detail: "d3"},
+		{Agent: "c", Event: KickEventDropped, Detail: "d3"},
 	} {
 		rt.observers[0](ev)
 	}
-	want := []string{"a/" + KickEventDelivered + "/d1", "b/" + KickEventArchived + "/d2", "c/" + kickEventDropped + "/d3"}
+	want := []string{"a/" + KickEventDelivered + "/d1", "b/" + KickEventArchived + "/d2", "c/" + KickEventDropped + "/d3"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("legacy callback got %v, want %v", got, want)
 	}

@@ -1174,13 +1174,10 @@ func IsInferenceBackend(backend string) bool {
 // place drift this list exists to prevent — except inverted: valid in the
 // shell config, rejected by the hub.
 //
-// TestShellAndGoCLIBackendListsAgree (backend_list_parity_test.go) asserts
-// this list against config/backends.conf's KNOWN_BACKENDS, with a closed,
-// commented set of exceptions (cliBackendExceptions in that file) for the two
-// names — litellm, gemini — that are known to belong on only one side. Adding
-// a backend here without also updating the shell side (or, if it genuinely
-// belongs on only one side, documenting why in cliBackendExceptions) fails
-// that test.
+// This list is kept in sync with Hive's config/backends.conf KNOWN_BACKENDS.
+// That shell-side file and its parity coverage live in another repository, so
+// the mirror gate records this as an outside counterpart instead of claiming
+// a parity test that is present in this module.
 var CLIBackends = []string{"claude", "copilot", "goose", "codex", "pi", "bob", "aider", "gemini", "agy", "opencode", "kilo", "muse", "omp", "openhands", "omnigent", "cline", "qwen", "crush", "droid", "codewhale", "kiro", "grok", "hermes", "openclaw"}
 
 // IsCLIBackend returns true if the backend launches an agentic CLI binary.

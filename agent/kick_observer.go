@@ -7,11 +7,12 @@ import (
 	"github.com/hivecommons/crux"
 )
 
-// KickObserverEventDelivered / KickObserverEventArchived name the two events
-// the single-slot observer receives.
+// KickObserverEventDelivered / KickObserverEventArchived /
+// KickObserverEventDropped name the events the legacy observer receives.
 const (
 	KickObserverEventDelivered = crux.KickEventDelivered
 	KickObserverEventArchived  = crux.KickEventArchived
+	KickObserverEventDropped   = crux.KickEventDropped
 )
 
 // kickObserverBuffer is how many undelivered events one fan-out observer may
@@ -25,9 +26,9 @@ var _ crux.KickObserverRegistry = (*Manager)(nil)
 // lifecycle observer. Safe to leave unset: notifications are then no-ops.
 //
 // This is the compatibility path (the Linear agent is its consumer): it
-// receives only kick-delivered and kick-log-archived, each on its own
-// goroutine, exactly as before AddKickObserver existed. It is independent of
-// the fan-out observers.
+// receives kick-delivered, kick-log-archived and kick-dropped, each on its
+// own goroutine, exactly as before AddKickObserver existed. It is independent
+// of the fan-out observers.
 func (m *Manager) SetKickObserver(fn func(agentName, event, detail string)) {
 	if fn == nil {
 		m.kickObserver.Store(nil)
@@ -102,10 +103,10 @@ func (m *Manager) emitKickEvent(ev crux.KickEvent) {
 	}
 }
 
-// notifyKickObserver dispatches one delivered/archived event: to the
-// single-slot observer on its own goroutine (unchanged), and to the fan-out
-// observers with the kick ID of the agent's in-flight queued kick. Callers
-// may hold m.mu; no observer runs under it.
+// notifyKickObserver dispatches one lifecycle event to the single-slot
+// observer on its own goroutine (unchanged), and to the fan-out observers
+// with the kick ID of the agent's in-flight queued kick. Callers may hold
+// m.mu; no observer runs under it.
 func (m *Manager) notifyKickObserver(agentName, event, detail string) {
 	if fn := m.kickObserver.Load(); fn != nil {
 		go (*fn)(agentName, event, detail)
