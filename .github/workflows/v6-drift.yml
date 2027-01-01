@@ -51,14 +51,24 @@ jobs:
           # Only the issue this workflow itself filed (as the Actions bot)
           # counts: its body is parsed as the previous report, so an
           # issue of the same title opened by anyone else must not be
-          # able to hide or forge the silent-revert alarm.
+          # able to hide or forge the silent-revert alarm. When the open
+          # tracking issue was closed, fall back to the newest matching
+          # issue regardless of state for prev.md so the silent-revert
+          # alarm and delta survive the close, while leaving number empty
+          # to file a fresh open issue.
+          jq_filter='.[] | select(.title == env.DRIFT_TITLE and ((.author.login | sub("^app/"; "") | sub("\\[bot\\]$"; "")) == "github-actions")) | .number'
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 500 \
-            --json number,title,author --jq '.[] | select(.title == env.DRIFT_TITLE and ((.author.login | sub("^app/"; "") | sub("\\[bot\\]$"; "")) == "github-actions")) | .number' | head -1)"
-          if [ -n "${number:-}" ]; then
-            gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/prev.md"
+            --json number,title,author --jq "$jq_filter" | head -1)"
+          prev_number="$number"
+          if [ -z "${prev_number:-}" ]; then
+            number=''
+            prev_number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 500 \
+              --json number,title,author --jq "$jq_filter" | head -1)"
+          fi
+          if [ -n "${prev_number:-}" ]; then
+            gh issue view "$prev_number" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/prev.md"
           else
             : > "$RUNNER_TEMP/prev.md"
-            number=''
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Report
