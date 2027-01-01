@@ -201,7 +201,8 @@ record.
 
 Not every class has a production call site yet. Recorded today:
 `credential-rejected` (bob key refused), `credential-missing` (bob and kiro
-with no API key), `binary-missing` (CLI not found at launch) and
+with no API key), `binary-missing` (CLI not found on PATH, or an
+unknown/unsupported `backend` value at launch) and
 `endpoint-missing` (an inference-routable backend whose upstream endpoint
 cannot be resolved: a model gateway with no endpoint saved, or `vllm`/`llm-d`
 with `HIVE_VLLM_ENDPOINT`/`HIVE_LLMD_ENDPOINT` unset on the hive pod — the
@@ -217,7 +218,7 @@ to do if one is reported.
 | `credential-rejected` | A credential was presented and refused (invalid or expired key, 401) | Replace the credential, then restart |
 | `credential-missing` | No credential is configured | Configure one, then restart |
 | `backend-mismatch` | `backend` and `launch_cmd` disagree, so the readiness probe watches for a prompt the launched binary never prints | Make them agree in the definition, then restart |
-| `binary-missing` | The backend's CLI is not on PATH | Install it or fix the server's PATH, then restart |
+| `binary-missing` | The backend's CLI is not on PATH, or the definition's `backend` value is not a supported CLI, built-in inference backend, or configured model gateway (the reason/log detail says `unknown backend: <name>` instead of `not found in PATH`) | If `not found in PATH`: install the CLI or fix the server's PATH, then restart. If `unknown backend: <name>`: check `backend` against `docs/agent-definitions.md` (`config.CLIBackends`) or configure a matching model gateway, fix the definition, then restart |
 | `endpoint-missing` | The backend is inference-routable by name but no upstream endpoint resolves for it: a model gateway with no endpoint saved, or `vllm`/`llm-d` with `HIVE_VLLM_ENDPOINT`/`HIVE_LLMD_ENDPOINT` unset on the hive pod | Configure the endpoint (the dashboard's Model Gateways tab, or the env var on the hive pod — an env-var endpoint also needs a pod restart), then restart |
 | `no-output` | No readiness marker and no diagnosis: not known why it did not start | Read `logs NAME`, then restart |
 
