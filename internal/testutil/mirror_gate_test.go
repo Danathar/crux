@@ -38,7 +38,7 @@ import (
 // to another by hand. It is deliberately narrower than every use of the word
 // "mirror": a comment saying a value "mirrors the RFC" or a regexp "must
 // match the whole line" describes behaviour, not a copy.
-var mirrorClaimRe = regexp.MustCompile(`(?i)\bkept in (?:sync|step)\b|\bkeep(?: \w+)? in (?:sync|step)\b|\bkept numerically equal\b|\bmirrors (?:the )?\w+\.\w+|\bmirrors the \w+ package\b|\bmust match [a-z]\w*\.[A-Z]\w*`)
+var mirrorClaimRe = regexp.MustCompile(`(?i)\bkept in (?:sync|step)\b|\bkeep(?: \w+)? in (?:sync|step)\b|\bkept numerically equal\b|\bmirrors (?:the )?\w+\.\w+|\bmirrors the \w+ package\b|\bmirrors? (?:the )?\w+(?: \w+)* entries of \w+\b|\bmust match [a-z]\w*\.[A-Z]\w*`)
 
 // mirrorSites registers every sync claim in non-test source: the key is the
 // file (relative to the module root) and the declaration the claim sits on,
@@ -68,6 +68,8 @@ var mirrorSites = map[string]string{
 	"config/inference_resilience.go:DefaultInferenceToolResultMaxBytes":  "TestToolResultDefaultsAgree",
 	"agent/sessionbackend/pluk.go:plukWatchEnv":                          "outside: pluk's FORWARDED_WATCH_ENV (hivecommons/pluk src/attach.ts); TestSpawnPlukWatchEnv pins this side",
 	"copilot_models.go:copilotCLIAcceptedModels":                         "outside: hive's pkg/dashboard copilotPinnedCLIModels; hive's TestCopilotPinnedCLIModelsMatchCrux parses this declaration",
+	"claude_models.go:claudeCLIDatedModels":                              "outside: hive's pkg/dashboard claudePinnedCLIModels; hive's dashboard parity test reads this declaration",
+	"config/agent_runtime.go:CLIBackends":                                "outside: hive's config/backends.conf KNOWN_BACKENDS, which is owned and checked in the hive repository",
 	"agent/claude_credential_bridge.go:Manager.rebridgeClaudeCredential": "outside: hive's pkg/fleetreport/slogfeed claudeCredentialRebridged matches this log message",
 	"agent/kick_logs.go:sanitizeKickLogComponent":                        "outside: hive's dashboard.sanitizeLogFilename",
 	"agent/manager_agent_identity.go:agentIdentityReservedNames":         "outside: hive's src/pkg/config reservedAgentNames, which this module cannot import",
@@ -145,12 +147,15 @@ func F() {
 
 // T mirrors q.T.
 type T struct{}
+
+// D mirrors the dated entries of datedModels in another repository.
+var D = []string{"d"}
 `
 	writeFixture(t, root, "p/p.go", src)
 	writeFixture(t, root, "p/p_test.go", "package p\n\n// x is kept in sync with y.\nfunc TestX(t *testing.T) {}\n")
 	writeFixture(t, root, "p/testdata/t.go", "package t\n\n// z is kept in sync with w.\nconst z = 0\n")
 	got := measureMirrorClaims(t, root)
-	want := []string{"p/p.go:F", "p/p.go:T", "p/p.go:a", "p/p.go:b"}
+	want := []string{"p/p.go:D", "p/p.go:F", "p/p.go:T", "p/p.go:a", "p/p.go:b"}
 	var keys []string
 	for k := range got {
 		keys = append(keys, k)

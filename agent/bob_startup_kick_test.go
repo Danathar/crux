@@ -19,43 +19,39 @@ import (
 // `goose run` needs the embedded --text prompt to stay interactive and exits on
 // the ^C that readiness-gated delivery sends.
 func TestBackendDefersStartupKick(t *testing.T) {
-	tests := []struct {
-		name    string
-		backend string
-		want    bool
-		why     string
-	}{
-		{"bob defers (the fix)", bobBackend, true,
-			"bob is an interactive TUI with no embedded-prompt mechanism"},
-		{"pi defers (the fix)", "pi", true,
-			"pi is an interactive TUI with no embedded-prompt mechanism"},
-		{"omp defers (the fix)", "omp", true,
-			"omp is an interactive TUI with no embedded-prompt mechanism"},
-		{"claude unchanged", "claude", true,
-			"pre-existing deferred backend"},
-		{"copilot unchanged", "copilot", true,
-			"pre-existing deferred backend"},
-		{"gemini unchanged", "gemini", true,
-			"pre-existing deferred backend"},
-		{"goose still embeds", "goose", false,
-			"goose run needs --text and exits on the ^C a deferred kick sends"},
-		{"codex still embeds", codexBackend, false,
-			"not a deferred backend; must not change"},
-		{"aider still embeds", "aider", false,
-			"not a deferred backend; must not change"},
-		{"unknown backend does not defer", "totally-made-up", false,
-			"no verified readiness signal for unknown CLIs"},
-		{"empty backend does not defer", "", false,
-			"guard against a zero-value backend silently deferring"},
+	decisions := map[string]bool{
+		"claude": true, "copilot": true, "gemini": true, "pi": true,
+		"bob": true, "agy": true, "opencode": true, "omp": true, "cline": true,
+		// These CLI launchers intentionally receive the bootstrap in the
+		// launch command rather than through readiness-gated kick delivery.
+		"goose": false, "codex": false, "aider": false, "kilo": false,
+		"muse": false, "openhands": false, "omnigent": false, "qwen": false,
+		"crush": false, "droid": false, "codewhale": false, "kiro": false,
+		"grok": false, "hermes": false, "openclaw": false,
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := backendDefersStartupKick(tc.backend); got != tc.want {
-				t.Errorf("backendDefersStartupKick(%q) = %v, want %v (%s)",
-					tc.backend, got, tc.want, tc.why)
-			}
-		})
+	if len(config.CLIBackends) == 0 {
+		t.Fatal("config.CLIBackends is empty — this test would vacuously pass")
+	}
+	for _, backend := range config.CLIBackends {
+		want, ok := decisions[backend]
+		if !ok {
+			t.Errorf("backendDefersStartupKick lacks a documented decision for config.CLIBackends member %q", backend)
+			continue
+		}
+		if got := backendDefersStartupKick(backend); got != want {
+			t.Errorf("backendDefersStartupKick(%q) = %v, want %v", backend, got, want)
+		}
+	}
+	for backend := range decisions {
+		if !config.IsCLIBackend(backend) {
+			t.Errorf("startup-kick decision for %q is stale: it is no longer in config.CLIBackends", backend)
+		}
+	}
+	for _, backend := range []string{"totally-made-up", ""} {
+		if backendDefersStartupKick(backend) {
+			t.Errorf("backendDefersStartupKick(%q) = true, want false", backend)
+		}
 	}
 }
 

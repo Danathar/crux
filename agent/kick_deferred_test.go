@@ -134,7 +134,7 @@ func TestDeferredStartupMentionQueueOverflowNotifiesDropped(t *testing.T) {
 
 	select {
 	case ev := <-got:
-		want := [3]string{"scanner", "kick-dropped", "mention:0"}
+		want := [3]string{"scanner", KickObserverEventDropped, "mention:0"}
 		if ev != want {
 			t.Fatalf("event = %v, want %v", ev, want)
 		}
@@ -176,8 +176,8 @@ func TestStopDropsDeferredMentionKicks(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		select {
 		case ev := <-got:
-			if ev[0] != "scanner" || ev[1] != "kick-dropped" {
-				t.Fatalf("event = %v, want kick-dropped", ev)
+			if ev[0] != "scanner" || ev[1] != KickObserverEventDropped {
+				t.Fatalf("event = %v, want %s", ev, KickObserverEventDropped)
 			}
 			dropped[ev[2]] = true
 		case <-time.After(2 * time.Second):

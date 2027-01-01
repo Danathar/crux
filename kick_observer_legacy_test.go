@@ -2,6 +2,12 @@ package crux
 
 import "testing"
 
+func TestKickEventDroppedWireWord(t *testing.T) {
+	if KickEventDropped != "kick-dropped" {
+		t.Errorf("KickEventDropped = %q, want kick-dropped", KickEventDropped)
+	}
+}
+
 // singleSlotRuntime is a runtime with no fan-out registry (the sidecar
 // client's shape): only SetKickObserver.
 type singleSlotRuntime struct {
